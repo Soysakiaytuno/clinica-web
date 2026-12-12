@@ -17,5 +17,41 @@ services:
       timeout: 5s
       retries: 10
 
+  django:
+    build:
+      context: ./django
+      dockerfile: Dockerfile
+    container_name: clinica_django
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./django:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  flask:
+    build:
+      context: ./flask
+      dockerfile: Dockerfile
+    container_name: clinica_flask
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./flask:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   postgres_data:
