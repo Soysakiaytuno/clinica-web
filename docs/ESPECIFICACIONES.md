@@ -1,0 +1,258 @@
+# Especificaciones Técnicas, Modelo de Datos y Contrato de API — Clínica Ordoñez
+
+---
+
+## 1. Diagrama Entidad-Relación (PostgreSQL · Esquemas `clinica` y `operaciones`)
+
+- Las líneas continuas (`--`) representan **llaves foráneas físicas** dentro del mismo esquema.
+- Las líneas punteadas (`..`) representan **referencias lógicas por UUID** entre `operaciones` y `clinica` (sin FK física cruzada, según `ADR-01`).
+
+```mermaid
+erDiagram
+    CLINICA_ROLES {
+        uuid id PK
+        varchar nombre UK
+        text descripcion
+        timestamptz creado_en
+    }
+
+    CLINICA_USUARIOS {
+        uuid id PK
+        varchar auth0_sub UK
+        varchar email UK
+        varchar nombre_completo
+        uuid rol_id FK
+        boolean activo
+        timestamptz creado_en
+        timestamptz actualizado_en
+    }
+
+    CLINICA_PACIENTES {
+        uuid id PK
+        uuid usuario_id FK "nullable, unique"
+        varchar documento_identidad UK
+        varchar nombres
+        varchar apellidos
+        date fecha_nacimiento
+        varchar telefono
+        text direccion
+        varchar grupo_sanguineo
+        text alergias
+        boolean activo
+        timestamptz creado_en
+        timestamptz actualizado_en
+    }
+
+    CLINICA_PERSONAL {
+        uuid id PK
+        uuid usuario_id FK "unique"
+        varchar matricula_profesional UK "nullable"
+        varchar especialidad
+        varchar area
+        varchar telefono
+        boolean activo
+        timestamptz creado_en
+        timestamptz actualizado_en
+    }
+
+    CLINICA_AUSENCIAS_PERSONAL {
+        uuid id PK
+        uuid personal_id FK
+        uuid suplente_id FK "nullable"
+        date fecha_inicio
+        date fecha_fin
+        text motivo
+        varchar estado
+        timestamptz solicitado_en
+        timestamptz actualizado_en
+    }
+
+    CLINICA_CITAS_CONSULTAS {
+        uuid id PK
+        uuid paciente_id FK
+        uuid medico_id FK
+        uuid consulta_origen_id FK "self-FK nullable"
+        varchar tipo
+        varchar estado
+        timestamptz fecha_hora_programada
+        timestamptz fecha_hora_atencion "nullable"
+        text motivo_consulta
+        text diagnostico
+        text observaciones
+        timestamptz creado_en
+        timestamptz actualizado_en
+    }
+
+    CLINICA_RECETAS_ORDENES {
+        uuid id PK
+        uuid consulta_id FK
+        uuid paciente_id FK
+        uuid medico_id FK
+        varchar tipo
+        boolean es_controlado
+        boolean firmada
+        varchar estado
+        text descripcion
+        text indicaciones
+        timestamptz fecha_emision
+        date fecha_vencimiento "nullable"
+        timestamptz actualizado_en
+    }
+
+    CLINICA_AUDITORIA_EVENTOS {
+        uuid id PK
+        uuid usuario_id FK "nullable"
+        varchar entidad
+        uuid entidad_id "nullable"
+        varchar accion
+        text motivo
+        jsonb detalle_json
+        timestamptz creado_en
+    }
+
+    OPERACIONES_LOTES_FARMACIA {
+        uuid id PK
+        varchar codigo_lote UK
+        varchar medicamento_nombre
+        boolean es_controlado
+        boolean es_venta_libre
+        int stock_actual
+        numeric precio_unitario
+        date fecha_vencimiento
+        varchar estado
+        timestamptz creado_en
+        timestamptz actualizado_en
+    }
+
+    OPERACIONES_DISPENSACIONES {
+        uuid id PK
+        uuid orden_id "UUID logico nullable"
+        uuid paciente_id "UUID logico nullable"
+        uuid lote_id FK
+        int cantidad
+        numeric precio_base
+        numeric porcentaje_ajuste
+        numeric precio_final
+        varchar estado
+        uuid dispensado_por_id "UUID logico nullable"
+        text observaciones
+        timestamptz dispensado_en
+    }
+
+    OPERACIONES_MUESTRAS_LAB {
+        uuid id PK
+        uuid orden_id "UUID logico not null"
+        uuid paciente_id "UUID logico nullable"
+        varchar tipo_muestra
+        boolean es_emergencia
+        boolean es_prueba_sensible
+        boolean condiciones_cumplidas
+        varchar estado
+        text resultado
+        uuid confirmado_por_medico_id "UUID logico nullable"
+        timestamptz recibida_en
+        timestamptz actualizado_en
+    }
+
+    OPERACIONES_PROCEDIMIENTOS_ENFERMERIA {
+        uuid id PK
+        uuid orden_id "UUID logico nullable"
+        uuid paciente_id "UUID logico not null"
+        uuid enfermero_id "UUID logico nullable"
+        varchar tipo_procedimiento
+        varchar prioridad_triaje "nullable"
+        jsonb signos_vitales_json "nullable"
+        text observaciones
+        varchar estado
+        timestamptz realizado_en
+        timestamptz actualizado_en
+    }
+
+    CLINICA_ROLES ||--o{ CLINICA_USUARIOS : "asigna rol"
+    CLINICA_USUARIOS ||--o| CLINICA_PACIENTES : "perfil paciente"
+    CLINICA_USUARIOS ||--o| CLINICA_PERSONAL : "perfil personal"
+    CLINICA_USUARIOS ||--o{ CLINICA_AUDITORIA_EVENTOS : "registra evento"
+    CLINICA_PERSONAL ||--o{ CLINICA_AUSENCIAS_PERSONAL : "solicita ausencia"
+    CLINICA_PERSONAL ||--o{ CLINICA_AUSENCIAS_PERSONAL : "cubre como suplente"
+    CLINICA_PACIENTES ||--o{ CLINICA_CITAS_CONSULTAS : "tiene citas"
+    CLINICA_PERSONAL ||--o{ CLINICA_CITAS_CONSULTAS : "atiende"
+    CLINICA_CITAS_CONSULTAS ||--o{ CLINICA_CITAS_CONSULTAS : "consulta_origen"
+    CLINICA_CITAS_CONSULTAS ||--o{ CLINICA_RECETAS_ORDENES : "genera"
+    CLINICA_PACIENTES ||--o{ CLINICA_RECETAS_ORDENES : "recibe"
+    CLINICA_PERSONAL ||--o{ CLINICA_RECETAS_ORDENES : "emite"
+    OPERACIONES_LOTES_FARMACIA ||--o{ OPERACIONES_DISPENSACIONES : "descuenta stock"
+    CLINICA_RECETAS_ORDENES ||..o{ OPERACIONES_DISPENSACIONES : "orden_id (logica)"
+    CLINICA_RECETAS_ORDENES ||..o{ OPERACIONES_MUESTRAS_LAB : "orden_id (logica)"
+    CLINICA_RECETAS_ORDENES ||..o{ OPERACIONES_PROCEDIMIENTOS_ENFERMERIA : "orden_id (logica)"
+    CLINICA_PACIENTES ||..o{ OPERACIONES_PROCEDIMIENTOS_ENFERMERIA : "paciente_id (logica)"
+```
+
+---
+
+## 2. Contrato de API REST
+
+### Convenciones generales
+- **Autenticación:** Header `Authorization: Bearer <JWT_RS256_AUTH0>` en todos los endpoints excepto `/api/health`.
+- **Paginación/Filtros en listados:** Query params estándar `?page=1&page_size=20&ordering=...`.
+- **Códigos HTTP estándar:**
+  - `200 OK`: Consulta o actualización exitosa.
+  - `201 Created`: Recurso creado correctamente.
+  - `400 Bad Request`: Error de formato o campos requeridos faltantes.
+  - `401 Unauthorized`: Token ausente, expirado o firma RS256 inválida.
+  - `403 Forbidden`: Rol no autorizado o intento de modificar recurso de otro usuario/médico.
+  - `422 Unprocessable Entity`: Violación de una regla de negocio (`RN-01` a `RN-12`).
+
+### 2.1 Servicio Django (`http://localhost:8000` · Esquema `clinica`)
+
+| Método | Endpoint | Roles autorizados | Payload JSON esperado (ejemplo) | Códigos HTTP |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Público | *(sin cuerpo)* | `200`, `503` |
+| `GET` | `/api/me` | Todos autenticados | *(sin cuerpo)* | `200`, `401` |
+| `GET` | `/api/pacientes` | `ADMIN`, `MEDICO`, `ENFERMERIA` | *(query: `search`, `page`, `page_size`)* | `200`, `401`, `403` |
+| `POST` | `/api/pacientes` | `ADMIN`, `MEDICO`, `ENFERMERIA` | `{"documento_identidad":"1234567","nombres":"Ana","apellidos":"Lopez","fecha_nacimiento":"1995-04-10","grupo_sanguineo":"O+"}` | `201`, `400`, `401`, `403` |
+| `GET` | `/api/consultas` | `ADMIN`, `MEDICO`, `PACIENTE` *(solo propias)* | *(query: `paciente_id`, `medico_id`, `estado`, `page`)* | `200`, `401`, `403` |
+| `POST` | `/api/consultas` | `MEDICO`, `ADMIN`, `PACIENTE` *(solicitud cita)* | `{"paciente_id":"<uuid>","medico_id":"<uuid>","tipo":"RECONSULTA","consulta_origen_id":"<uuid>","fecha_hora_programada":"2026-05-10T09:00:00Z","motivo_consulta":"Control"}` | `201`, `400`, `401`, `403`, `422` |
+| `PATCH` | `/api/consultas/{id}` | `MEDICO` *(solo autor, RN-04)* | `{"estado":"COMPLETADA","diagnostico":"Faringitis leve","observaciones":"Reposo"}` | `200`, `400`, `401`, `403`, `422` |
+| `POST` | `/api/consultas/{id}/reprogramar` | `MEDICO`, `PACIENTE` *(propia)*, `ADMIN` | `{"fecha_hora_programada":"2026-05-15T10:30:00Z","motivo":"No asistio"}` | `201`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/recetas-ordenes` | `MEDICO`, `FARMACIA`, `LABORATORIO`, `ENFERMERIA`, `PACIENTE` *(propias)* | *(query: `paciente_id`, `tipo`, `estado`)* | `200`, `401`, `403` |
+| `POST` | `/api/recetas-ordenes` | `MEDICO` | `{"consulta_id":"<uuid>","paciente_id":"<uuid>","tipo":"RECETA","es_controlado":true,"firmada":true,"descripcion":"Clonazepam 0.5mg","indicaciones":"1 cada noche"}` | `201`, `400`, `401`, `403`, `422` |
+| `PATCH` | `/api/recetas-ordenes/{id}/estado` | `FARMACIA`, `MEDICO`, `ADMIN` | `{"estado":"PARCIAL"}` | `200`, `400`, `401`, `403`, `422` |
+| `POST` | `/api/ausencias` | `MEDICO`, `ENFERMERIA`, `LABORATORIO`, `FARMACIA` | `{"fecha_inicio":"2026-06-01","fecha_fin":"2026-06-05","motivo":"Congreso medico"}` | `201`, `400`, `401`, `403`, `422` |
+| `PATCH` | `/api/ausencias/{id}/resolver` | `ADMIN` | `{"estado":"APROBADA","suplente_id":"<uuid>"}` | `200`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/admin/usuarios` | `ADMIN` | *(query: `rol`, `activo`, `page`)* | `200`, `401`, `403` |
+| `PATCH` | `/api/admin/usuarios/{id}` | `ADMIN` | `{"rol_id":"<uuid>","activo":true}` | `200`, `400`, `401`, `403` |
+| `GET` | `/api/admin/auditoria` | `ADMIN` | *(query: `entidad`, `accion`, `usuario_id`, `page`)* | `200`, `401`, `403` |
+| `GET` | `/api/admin/metricas` | `ADMIN` | *(sin cuerpo)* | `200`, `401`, `403` |
+
+### 2.2 Servicio Flask (`http://localhost:5000` · Esquema `operaciones`)
+
+| Método | Endpoint | Roles autorizados | Payload JSON esperado (ejemplo) | Códigos HTTP |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Público | *(sin cuerpo)* | `200`, `503` |
+| `GET` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | *(query: `estado`, `medicamento`, `page`)* | `200`, `401`, `403` |
+| `POST` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | `{"codigo_lote":"LOT-2026-01","medicamento_nombre":"Amoxicilina 500mg","es_controlado":false,"es_venta_libre":false,"stock_actual":120,"precio_unitario":"12.50","fecha_vencimiento":"2027-01-31"}` | `201`, `400`, `401`, `403` |
+| `POST` | `/api/farmacia/lotes/evaluar-vencimiento` | `FARMACIA`, `ADMIN` | `{"dias_alerta":90}` | `200`, `401`, `403` |
+| `POST` | `/api/farmacia/dispensaciones` | `FARMACIA` | `{"orden_id":"<uuid|null>","paciente_id":"<uuid|null>","lote_id":"<uuid>","cantidad":10,"observaciones":"Entrega parcial"}` | `201`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/laboratorio/muestras` | `LABORATORIO`, `MEDICO`, `PACIENTE` *(solo `VALIDADA` propias)* | *(query: `estado`, `paciente_id`, `page`)* | `200`, `401`, `403` |
+| `POST` | `/api/laboratorio/muestras` | `LABORATORIO` | `{"orden_id":"<uuid>","paciente_id":"<uuid>","tipo_muestra":"Sangre - Hemograma","es_emergencia":false,"es_prueba_sensible":false,"condiciones_cumplidas":true}` | `201`, `400`, `401`, `403`, `422` |
+| `PATCH` | `/api/laboratorio/muestras/{id}` | `LABORATORIO`, `MEDICO` *(confirmación RN-10)* | `{"estado":"PEND_CONFIRMACION","resultado":"Reactivo - requiere confirmacion"}` | `200`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/enfermeria/procedimientos` | `ENFERMERIA`, `MEDICO`, `ADMIN` | *(query: `paciente_id`, `prioridad_triaje`, `estado`, `page`)* | `200`, `401`, `403` |
+| `POST` | `/api/enfermeria/procedimientos` | `ENFERMERIA` | `{"orden_id":"<uuid|null>","paciente_id":"<uuid>","tipo_procedimiento":"Triaje inicial","prioridad_triaje":"AMARILLO","signos_vitales_json":{"pa":"120/80","fc":78,"temp":36.7}}` | `201`, `400`, `401`, `403`, `422` |
+| `PATCH` | `/api/enfermeria/procedimientos/{id}/anular` | `ENFERMERIA`, `ADMIN` | `{"motivo":"Registro duplicado por error de digitacion"}` | `200`, `400`, `401`, `403`, `422` |
+
+---
+
+## 3. Matriz de Trazabilidad Inicial
+
+| Entrevista | HU | Regla / Rol | Endpoint | Test (planificado) |
+| :--- | :--- | :--- | :--- | :--- |
+| Transversal | `HU-01` | RBAC + JWT RS256 / Todos | `GET /api/me` | `test_auth_jwt_rs256_y_rbac` |
+| Consulta Médica | `HU-02` | `RN-02`, `RN-06` / `MEDICO` | `POST /api/consultas`, `POST /api/consultas/{id}/reprogramar` | `test_reconsulta_ventana_3_5_dias_y_reprogramacion` |
+| Consulta Médica | `HU-03` | `RN-04` / `MEDICO` | `GET /api/consultas`, `PATCH /api/consultas/{id}` | `test_bloqueo_edicion_consulta_otro_medico` |
+| Consulta Médica / Enf. / Farm. | `HU-04` | `RN-01`, `RN-09` / `MEDICO` | `POST /api/recetas-ordenes` | `test_emision_receta_controlada_y_orden_firmada` |
+| Consulta Médica | `HU-05` | `RN-08` / `MEDICO`, `ADMIN` | `POST /api/ausencias`, `PATCH /api/ausencias/{id}/resolver` | `test_solicitud_ausencia_anticipacion_7_14_dias` |
+| Enfermería | `HU-06` | `RN-05`, `RN-09` / `ENFERMERIA` | `POST /api/enfermeria/procedimientos`, `PATCH /api/enfermeria/procedimientos/{id}/anular` | `test_procedimiento_exige_orden_y_no_borrado_fisico` |
+| Laboratorio | `HU-07` | `RN-03`, `RN-09` / `LABORATORIO` | `POST /api/laboratorio/muestras` | `test_recepcion_muestra_limite_12h_y_emergencia` |
+| Laboratorio | `HU-08` | `RN-10` / `LABORATORIO`, `MEDICO`, `PACIENTE` | `PATCH /api/laboratorio/muestras/{id}`, `GET /api/laboratorio/muestras` | `test_prueba_sensible_oculta_hasta_confirmacion_medica` |
+| Farmacia | `HU-09` | `RN-01`, `RN-11`, `RN-12` / `FARMACIA` | `POST /api/farmacia/dispensaciones` | `test_dispensacion_vigencia_90d_parcial_y_ajuste_precio` |
+| Farmacia / Transversal | `HU-10` | `RN-07`, `RN-05`, `RN-10` / `FARMACIA`, `ADMIN`, `PACIENTE` | `POST /api/farmacia/lotes/evaluar-vencimiento`, `GET /api/admin/auditoria` | `test_evaluacion_trimestral_lotes_y_auditoria` |
