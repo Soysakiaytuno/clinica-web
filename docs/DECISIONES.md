@@ -1,13 +1,66 @@
-D1: Reparto de dominio entre Django y Flask sobre PostgreSQL
+# Registro de Decisiones Arquitectónicas (ADRs) y Diseño Técnico — Clínica Ordoñez
 
-Django nos servira para administrar los datos de los pacientes, personal, medicamentos, consultas, citas y recetas 
-Flask servira para el flujo principal de los lotes que hay en farmacia, procedimientos en enfermeria, formularios que comuniquen con flask
-Y la base de datos sera una unificada en Postrges SQL, que nos servira para la consultas y mantener los datos y la informzcion de estos mismos.
+> **Regla de mantenimiento del proyecto:** Toda decisión de diseño, librería adicional, patrón o función auxiliar no solicitada explícitamente debe quedar registrada y justificada en este documento, priorizando siempre **simplicidad, legibilidad y mínimo acoplamiento**.
 
-D2: Autenticacion con Auth 0
+---
 
-D3: Divicion de Base de datos entre Clinica y Operaciones
+## ADR-01 · Reparto de dominio entre Django y Flask sobre PostgreSQL por esquemas
 
-D4: 
+- **Estado:** Aceptada e implementada
+- **Contexto:** El sistema integra áreas con perfiles distintos: gestión clínica/identidad (pacientes, personal, ausencias, citas/consultas, recetas/órdenes y auditoría) y flujos operativos de alta frecuencia (lotes de farmacia, dispensaciones, muestras de laboratorio y procedimientos de enfermería).
+- **Decisión:**
+  - Utilizar **una única instancia de PostgreSQL 16** (`clinica_web`) dividida en dos esquemas explícitos creados en `db/esquemas.sql`: `clinica` y `operaciones`.
+  - **Django + DRF (`:8000`)** es el dueño exclusivo de escritura y migraciones del esquema `clinica`.
+  - **Flask + SQLAlchemy + Alembic (`:5000`)** es el dueño exclusivo de escritura y migraciones del esquema `operaciones`.
+  - **Sin llaves foráneas físicas cruzadas** entre esquemas: las referencias desde `operaciones` hacia `clinica` (`orden_id`, `paciente_id`, `dispensado_por_id`, `confirmado_por_medico_id`) son columnas `UUID` indexadas validadas a nivel de aplicación.
+- **Justificación:** Evita acoplamiento entre los motores de migración (Django ORM y Alembic), previene bloqueos de despliegue cruzados y permite evolucionar cada servicio de forma independiente manteniendo un solo motor de base de datos fácil de respaldar y operar.
 
-D5:  
+---
+
+## ADR-02 · Autenticación única con Auth0 (JWT RS256) y autorización RBAC dual
+
+- **Estado:** Aceptada
+- **Contexto:** La arquitectura se despliega con frontend SPA (React) y dos backends independientes (`django` y `flask`) que en producción correrán en subdominios separados (`dominio`, `admin`, `backend`, `servicios`). Además, se requiere inicio de sesión con usuario/contraseña, Google y GitHub sin duplicar gestión de usuarios.
+- **Decisión:**
+  - Delegar la autenticación en **Auth0** emitiendo un único token **JWT firmado con RS256** (criptografía asimétrica verificada mediante las llaves públicas JWKS del tenant).
+  - Mantener la tabla `clinica.usuarios` como fuente de verdad del rol (`rol_id`) y estado `activo`, vinculando cada cuenta mediante `auth0_sub` (único) y `email` (único).
+  - Implementar validación **RBAC dual**: tanto Django como Flask verifican el JWT RS256 en cada petición protegida (`401` si falta o es inválido, `403` si el rol o la propiedad del recurso no corresponden).
+- **Alternativas descartadas y por qué:**
+  1. **Autenticación manual propia + JWT HS256:** Se descartó por riesgos de seguridad (almacenar contraseñas, implementar flujos de recuperación, rotación y protección contra fuerza bruta desde cero) y porque HS256 exige compartir la misma clave secreta simétrica entre múltiples servicios, ampliando la superficie de compromiso y consumiendo tiempo valioso del cronograma.
+  2. **Cookies de sesión independientes (Django sessions / Flask sessions):** Se descartaron porque con dos backends y un frontend en subdominios distintos aparecen problemas de `SameSite=None`, `Secure`, `CORS` con credenciales y protección `CSRF` duplicada, además de obligar a mantener dos sesiones sincronizadas para un mismo usuario.
+
+---
+
+## ADR-03 · Volumen de datos ≥ 100,000 registros coherentes y estrategia de catálogos fijos
+
+- **Estado:** Aceptada (diseño listo para implementación de seed)
+- **Contexto:** El requisito no funcional de escalabilidad exige probar el sistema con al menos **100,000 registros coherentes** en tablas transaccionales, con paginación, filtrado y ordenamiento en servidor sobre PostgreSQL.
+- **Decisión:**
+  - Generar los ≥ 100,000 registros mediante un **script de carga masiva reproducible** (semilla determinista e inserciones por lotes/`COPY` o `bulk_create`) distribuido en las **6 tablas transaccionales**:
+    1. `clinica.citas_consultas`
+    2. `clinica.recetas_ordenes`
+    3. `clinica.auditoria_eventos`
+    4. `operaciones.dispensaciones`
+    5. `operaciones.muestras_lab`
+    6. `operaciones.procedimientos_enfermeria`
+  - Mantener **catálogos y tablas maestras fijas/acotadas** en `roles` (6 roles), `usuarios`, `pacientes`, `personal`, `ausencias_personal` y `lotes_farmacia`.
+- **Justificación:** En una clínica real los catálogos (roles, médicos, inventario base de lotes y padrón de pacientes) crecen mucho más lento que las transacciones diarias (consultas, recetas, dispensaciones, muestras, procedimientos y eventos de auditoría). Mantener los maestros fijos y acotados garantiza coherencia referencial (las `orden_id` y `paciente_id` en `operaciones` apuntan a UUIDs reales de `clinica`), evita explosión innecesaria de datos basura y permite medir el rendimiento real de índices y paginación sobre escenarios realistas.
+
+---
+
+## Registro de Decisiones Técnicas de Implementación (Bitácora)
+
+Esta sección documenta todas las decisiones de diseño, librerías y funciones auxiliares introducidas durante la implementación base de `django/`, `flask/` y `docker-compose.yml`, priorizando simplicidad y claridad:
+
+| # | Área | Decisión implementada | Justificación |
+| :--- | :--- | :--- | :--- |
+| **DT-01** | Django · PostgreSQL | Uso de `OPTIONS: {"options": "-c search_path=clinica,public"}` en `django/config/settings.py` en lugar de `db_table = '"clinica"."tabla"'`. | Garantiza que **todas** las tablas creadas por Django (incluidas `django_migrations` y `django_content_type`) se alojen en `clinica`, dejando `public` vacío y evitando errores de doble comillado en índices y constraints. |
+| **DT-02** | Django · Apps | Exclusión de `django.contrib.admin` y `django.contrib.auth` en `INSTALLED_APPS`, y configuración de `UNAUTHENTICATED_USER: None` en `REST_FRAMEWORK`. | Cumple la prohibición del panel `/admin` nativo y evita crear 7 tablas `auth_*`/`django_admin_log` innecesarias en `clinica`, ya que la identidad se gestiona con Auth0 y `clinica.usuarios`. |
+| **DT-03** | Django · Capas | Archivo puente `django/clinica/models.py` que re-exporta los modelos de `django/clinica/modelos/`. | Permite mantener la carpeta `modelos/` con un archivo por entidad (simplicidad y orden) mientras el comando estándar `manage.py makemigrations` descubre todos los modelos sin configuración extra. |
+| **DT-04** | Flask · Arquitectura | Patrón *Application Factory* (`create_app()` en `flask/app/__init__.py`), instancia `db = SQLAlchemy()` aislada en `flask/app/modelos/base.py` y entrypoint `flask/wsgi.py`. | Evita importaciones circulares entre la app, los modelos y las rutas; facilita pruebas aisladas y estandariza el arranque tanto con `flask run` como con `gunicorn`. |
+| **DT-05** | Flask · Configuración | Función auxiliar `build_database_uri()` en `flask/app/config.py` usando `urllib.parse.quote_plus` + `SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}`. | Escapa de forma segura caracteres especiales en contraseñas de `.env` y `pool_pre_ping` evita errores por conexiones cerradas en el pool de PostgreSQL. |
+| **DT-06** | Flask · Alembic | Configuración de `version_table_schema="operaciones"` y función filtro `include_name()` en `flask/migrations/env.py`. | Restringe `alembic --autogenerate` estrictamente al esquema `operaciones`, evitando que Alembic inspeccione o genere operaciones destructivas sobre las tablas de Django en `clinica` o en `public`. |
+| **DT-07** | Docker · Runtime | Actualización de `flask/Dockerfile` de `python:3.8` (EOL) a `python:3.12-slim` (igual que Django) y uso del driver `psycopg[binary]==3.2.6` en ambos servicios. | Unifica la versión de Python y el driver oficial moderno de PostgreSQL entre ambos backends sin requerir compiladores C en la imagen Docker, manteniendo contenedores pequeños y rápidos. |
+| **DT-08** | Integridad · Datos | Uso de `on_delete=models.PROTECT` (Django) y `ondelete="RESTRICT"` (SQLAlchemy) en relaciones clínicas/operativas, y `SET_NULL` solo en referencias opcionales (`suplente`, `consulta_origen`). | Refuerza a nivel de base de datos la regla `RN-05` impidiendo borrados físicos en cascada que destruyan el historial clínico o de dispensaciones. |
+| **DT-09** | Rendimiento · Índices | Creación de índices compuestos en los modelos desde la migración inicial (ej. `idx_cita_paciente_fecha`, `idx_receta_paciente_tipo_est`, `idx_lote_medicamento_venc`, `idx_dispensacion_orden`). | Prepara las tablas desde el inicio para soportar ≥ 100,000 registros (ADR-03) con consultas paginadas y filtradas eficientes sin migraciones correctivas posteriores. |
+| **DT-10** | Observabilidad | Endpoints `GET /api/health` en Django (`SELECT 1, current_schema()`) y Flask (verificación de conexión y existencia del esquema `operaciones`) retornando `200` o `503`. | Permite diagnosticar de forma inmediata y simple si cada backend está conectado a PostgreSQL y apuntando al esquema correcto. |
