@@ -27,6 +27,7 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
+      DJANGO_INTERNAL_URL: http://django:8000
     ports:
       - "8000:8000"
     volumes:
@@ -45,6 +46,7 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
+      DJANGO_INTERNAL_URL: http://django:8000
     ports:
       - "5000:5000"
     volumes:

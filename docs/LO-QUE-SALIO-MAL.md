@@ -41,3 +41,37 @@ Este registro documenta problemas reales encontrados durante la construcción de
   2. Se corrigió `jsonify`, se ajustó `url_prefix="/api/farmacia"` y se usó `@farmacia_bp.post("/validar-simulacion")` encima de `@requires_role("FARMACIA")`.
   3. Se reconstruyó el contenedor `flask` (`docker compose up -d --build flask`) para instalar `PyJWT[crypto]` y recargar las variables de Auth0 desde `.env`, verificando respuestas `401` sin token y con token inválido.
 - **Lección aprendida / Prevención:** Mantener una convención única de *namespace* de claims entre Auth0, Django y Flask (`https://clinica-web/rol`), usar siempre los decoradores específicos de método en Flask (`@bp.post`, `@bp.get`) y reconstruir la imagen cada vez que se agregue una dependencia a `requirements.txt`.
+
+---
+
+## Incidente 04 · Extracción incorrecta de `sub` y omisión de `email` en `GET /api/auth/me`
+
+- **Componente afectado:** `django/clinica/vista/auth_views.py`
+- **Síntoma:** Al conectar la vista `validar_usuario` con `sincronizar_usuario_auth0(...)`, la variable `sub` estaba leyendo el claim de correo (`https://clinica-web/email`) y no se pasaba el argumento obligatorio `email`, lo que habría provocado un `TypeError` al recibir un JWT válido.
+- **Causa raíz:** Error de mapeo de claims al escribir la vista manualmente.
+- **Solución aplicada:** Se separó correctamente `sub = payload.get("sub", "")` y `email = payload.get("https://clinica-web/email") or payload.get("email", "")`, pasándolos ambos a `sincronizar_usuario_auth0(...)` (commit `ba8e7ad`).
+- **Lección aprendida / Prevención:** Verificar siempre las firmas exactas entre capas (`vista` → `servicio`) y probar con `curl` antes de abrir el Pull Request.
+
+---
+
+## Incidente 05 · Colisión de imports `test.fakes` y reloj real en `test_flask_laboratorio.py`
+
+- **Componente afectado:** `test/test_django_reglas.py`, `test/test_flask_farmacia_enfermeria.py`, `test/test_flask_laboratorio.py` y `flask/app/servicio/laboratorio.py`
+- **Síntoma:**
+  1. Al correr `python -m pytest -v`, la colección falló con `ModuleNotFoundError: No module named 'test.fakes'` y `No module named 'flask.app.servicio'`.
+  2. En `test_rn10_prueba_sensible_bloqueada_al_paciente_hasta_confirmacion_medica`, el test fallaba por horario (`RN-03`) al ejecutarse después de las 12:00 y por intentar saltar directo de `TOMADA` a `VALIDADA` sin pasar por `EN_PROCESO` y `PEND_CONFIRMACION`.
+- **Causa raíz:**
+  1. Al mover accidentalmente la carpeta `test/` dentro de `flask/test/` y luego devolverla a la raíz, VS Code reescribió automáticamente `from fakes` por `from test.fakes`, chocando con el paquete interno `test` de la librería estándar de Python.
+  2. No inyectar `RelojFijo` en `recepcionar_muestra` hizo que el test dependiera de la hora real del sistema.
+- **Solución aplicada:** Se restauró `test/` en la raíz, se corrigieron los imports a `from fakes import ...` y `from app.servicio ...`, se inyectó `RelojFijo(10:00)` y se respetó la secuencia completa de `TRANSICIONES_MUESTRA` (`TOMADA -> EN_PROCESO -> PEND_CONFIRMACION -> VALIDADA`), logrando **29 passed en 0.75 s**.
+- **Lección aprendida / Prevención:** Nunca omitir `RelojFijo` en pruebas que involucren reglas dependientes de fecha u hora, y revisar los imports cuando el IDE realiza refactors automáticos al mover carpetas.
+
+---
+
+## Incidente 06 · Datos genéricos y estados desalineados en la primera versión de `db/seed_100k.py`
+
+- **Componente afectado:** `db/seed_100k.py` y datos poblados en `clinica` / `operaciones`
+- **Síntoma:** La primera versión del seed generaba textos obviamente sintéticos (`"Nombre0"`, `"Apellido0"`, `"Medicamento_0"`, `"Motivo clínico #0"`, signos vitales idénticos) y usaba estados que no coincidían con los modelos/servicios (`"ATENDIDA"` en `citas_consultas` en lugar de `"COMPLETADA"`, `"COMPLETADA"` en `dispensaciones` en lugar de `"COMPLETA"`, `precio_base` unitario en lugar de `precio_unitario * cantidad`, y `date` en `recetas_ordenes.fecha_emision`).
+- **Causa raíz:** Uso de plantillas numéricas rápidas sin validar contra las enumeraciones de los modelos ni contra `farmacia.py`.
+- **Solución aplicada:** Se reescribió `db/seed_100k.py` con catálogos clínicos realistas (nombres, direcciones, medicamentos controlados/receta/venta libre, diagnósticos CIE-10, pruebas sensibles VIH/VDRL y signos vitales por triaje), se alinearon todos los estados y tipos, y se ejecutó `--reset` verificando 100,000 filas en cada una de las 6 tablas transaccionales (commit `910931a`).
+- **Lección aprendida / Prevención:** Todo script de seed debe respetar exactamente las mismas enumeraciones (`choices`) y fórmulas que la capa `servicio/` y `modelos/`.
