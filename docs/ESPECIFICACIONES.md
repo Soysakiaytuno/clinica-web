@@ -210,13 +210,16 @@ erDiagram
 | `GET` | `/api/auth/me` | Todos autenticados (6 roles) | *(sin cuerpo; sincroniza `auth0_sub`/email y devuelve `{id, email, nombre_completo, rol, activo}`)* | `200`, `401`, `403` |
 | `GET` | `/api/pacientes` | `ADMIN`, `MEDICO`, `ENFERMERIA` | *(query: `search`, `page`, `page_size`)* | `200`, `401`, `403` |
 | `POST` | `/api/pacientes` | `ADMIN`, `MEDICO`, `ENFERMERIA` | `{"documento_identidad":"1234567","nombres":"Ana","apellidos":"Lopez","fecha_nacimiento":"1995-04-10","grupo_sanguineo":"O+"}` | `201`, `400`, `401`, `403` |
-| `GET` | `/api/consultas` | `ADMIN`, `MEDICO`, `PACIENTE` *(solo propias)* | *(query: `paciente_id`, `medico_id`, `estado`, `page`)* | `200`, `401`, `403` |
-| `POST` | `/api/consultas` | `MEDICO`, `ADMIN`, `PACIENTE` *(solicitud cita)* | `{"paciente_id":"<uuid>","medico_id":"<uuid>","tipo":"RECONSULTA","consulta_origen_id":"<uuid>","fecha_hora_programada":"2026-05-10T09:00:00Z","motivo_consulta":"Control"}` | `201`, `400`, `401`, `403`, `422` |
-| `PATCH` | `/api/consultas/{id}` | `MEDICO` *(solo autor, RN-04)* | `{"estado":"COMPLETADA","diagnostico":"Faringitis leve","observaciones":"Reposo"}` | `200`, `400`, `401`, `403`, `422` |
-| `POST` | `/api/consultas/{id}/reprogramar` | `MEDICO`, `PACIENTE` *(propia)*, `ADMIN` | `{"fecha_hora_programada":"2026-05-15T10:30:00Z","motivo":"No asistio"}` | `201`, `400`, `401`, `403`, `422` |
-| `GET` | `/api/recetas-ordenes` | `MEDICO`, `FARMACIA`, `LABORATORIO`, `ENFERMERIA`, `PACIENTE` *(propias)* | *(query: `paciente_id`, `tipo`, `estado`)* | `200`, `401`, `403` |
-| `POST` | `/api/recetas-ordenes` | `MEDICO` | `{"consulta_id":"<uuid>","paciente_id":"<uuid>","tipo":"RECETA","es_controlado":true,"firmada":true,"descripcion":"Clonazepam 0.5mg","indicaciones":"1 cada noche"}` | `201`, `400`, `401`, `403`, `422` |
-| `PATCH` | `/api/recetas-ordenes/{id}/estado` | `FARMACIA`, `MEDICO`, `ADMIN` | `{"estado":"PARCIAL"}` | `200`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/citas` | `ADMIN`, `MEDICO`, `ENFERMERIA`, `PACIENTE` *(propias)* | *(query: `paciente_id`, `medico_id`, `estado`, `tipo`, `search`, `page`, `page_size`, `ordering`)* | `200`, `401`, `403` |
+| `POST` | `/api/citas` | `ADMIN`, `MEDICO`, `ENFERMERIA`, `PACIENTE` | `{"paciente_id":"<uuid>","medico_id":"<uuid>","tipo":"NORMAL","fecha_hora_programada":"2026-05-10T09:00:00Z","motivo_consulta":"Control"}` | `201`, `400`, `401`, `403`, `422` |
+| `PATCH` | `/api/citas/{id}` | `MEDICO` *(solo autor, RN-04)*, `ADMIN` | `{"estado":"COMPLETADA","diagnostico":"Faringitis leve","observaciones":"Reposo"}` | `200`, `400`, `401`, `403`, `422` |
+| `POST` | `/api/citas/{id}/anular` | `MEDICO`, `ADMIN` | `{"motivo":"Paciente canceló asistencia"}` | `200`, `401`, `403`, `422` |
+| `POST` | `/api/citas/{id}/reprogramar` | `MEDICO`, `PACIENTE`, `ADMIN` | `{"fecha_hora_programada":"2026-05-15T10:30:00Z","motivo":"No asistió"}` | `201`, `400`, `401`, `403`, `422` |
+| `POST` | `/api/reconsultas` | `MEDICO`, `ADMIN` | `{"consulta_origen_id":"<uuid>","medico_id":"<uuid>","fecha_hora_programada":"2026-05-14T10:00:00Z","motivo_consulta":"Seguimiento"}` | `201`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/ordenes` | `ADMIN`, `MEDICO`, `FARMACIA`, `LABORATORIO`, `ENFERMERIA`, `PACIENTE` *(propias)* | *(query: `paciente_id`, `tipo`, `estado`, `search`, `page`, `page_size`, `ordering`)* | `200`, `401`, `403` |
+| `POST` | `/api/ordenes` | `MEDICO`, `ADMIN` | `{"consulta_id":"<uuid>","paciente_id":"<uuid>","tipo":"RECETA","es_controlado":true,"firmada":true,"descripcion":"Clonazepam 0.5mg"}` | `201`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/paciente/resumen` | `PACIENTE` | *(sin cuerpo; devuelve perfil, citas y órdenes recientes propias)* | `200`, `401`, `403`, `404` |
+| `PATCH` | `/api/internal/recetas/{id}/estado` | Interno (`X-Internal-Service-Key`) | `{"estado":"COMPLETADA","motivo":"Dispensación COMPLETA desde farmacia"}` | `200`, `401`, `404`, `422` |
 | `POST` | `/api/ausencias` | `MEDICO`, `ENFERMERIA`, `LABORATORIO`, `FARMACIA` | `{"fecha_inicio":"2026-06-01","fecha_fin":"2026-06-05","motivo":"Congreso medico"}` | `201`, `400`, `401`, `403`, `422` |
 | `PATCH` | `/api/ausencias/{id}/resolver` | `ADMIN` | `{"estado":"APROBADA","suplente_id":"<uuid>"}` | `200`, `400`, `401`, `403`, `422` |
 | `GET` | `/api/admin/usuarios` | `ADMIN` | *(query: `rol`, `activo`, `page`)* | `200`, `401`, `403` |
@@ -233,8 +236,10 @@ erDiagram
 | `GET` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | *(query: `estado`, `medicamento`, `page`)* | `200`, `401`, `403` |
 | `POST` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | `{"codigo_lote":"LOT-2026-01","medicamento_nombre":"Amoxicilina 500mg","es_controlado":false,"es_venta_libre":false,"stock_actual":120,"precio_unitario":"12.50","fecha_vencimiento":"2027-01-31"}` | `201`, `400`, `401`, `403` |
 | `POST` | `/api/farmacia/lotes/evaluar-vencimiento` | `FARMACIA`, `ADMIN` | `{"dias_alerta":90}` | `200`, `401`, `403` |
-| `POST` | `/api/farmacia/dispensaciones` | `FARMACIA` | `{"orden_id":"<uuid|null>","paciente_id":"<uuid|null>","lote_id":"<uuid>","cantidad":10,"observaciones":"Entrega parcial"}` | `201`, `400`, `401`, `403`, `422` |
-| `GET` | `/api/laboratorio/muestras` | `LABORATORIO`, `MEDICO`, `PACIENTE` *(solo `VALIDADA` propias)* | *(query: `estado`, `paciente_id`, `page`)* | `200`, `401`, `403` |
+| `GET` | `/api/farmacia/dispensaciones` | `FARMACIA`, `ADMIN` | *(query: `estado`, `orden_id`, `paciente_id`, `page`, `page_size`, `ordering`)* | `200`, `401`, `403` |
+| `POST` | `/api/farmacia/dispensaciones` | `FARMACIA` | `{"orden_id":"<uuid|null>","paciente_id":"<uuid|null>","lote_id":"<uuid>","cantidad_solicitada":10,"cantidad_entregada":6,"observaciones":"Entrega parcial"}` | `201`, `400`, `401`, `403`, `422` |
+| `GET` | `/api/laboratorio/muestras` | `LABORATORIO`, `MEDICO`, `ADMIN`, `PACIENTE` *(filtra sensibles no validadas)* | *(query: `estado`, `paciente_id`, `search`, `page`, `page_size`, `ordering`)* | `200`, `401`, `403` |
+| `GET` | `/api/laboratorio/muestras/{id}` | `LABORATORIO`, `MEDICO`, `ADMIN`, `PACIENTE` *(RN-10)* | *(sin cuerpo)* | `200`, `401`, `403`, `404` |
 | `POST` | `/api/laboratorio/muestras` | `LABORATORIO` | `{"orden_id":"<uuid>","paciente_id":"<uuid>","tipo_muestra":"Sangre - Hemograma","es_emergencia":false,"es_prueba_sensible":false,"condiciones_cumplidas":true}` | `201`, `400`, `401`, `403`, `422` |
 | `PATCH` | `/api/laboratorio/muestras/{id}` | `LABORATORIO`, `MEDICO` *(confirmación RN-10)* | `{"estado":"PEND_CONFIRMACION","resultado":"Reactivo - requiere confirmacion"}` | `200`, `400`, `401`, `403`, `422` |
 | `GET` | `/api/enfermeria/procedimientos` | `ENFERMERIA`, `MEDICO`, `ADMIN` | *(query: `paciente_id`, `prioridad_triaje`, `estado`, `page`)* | `200`, `401`, `403` |
