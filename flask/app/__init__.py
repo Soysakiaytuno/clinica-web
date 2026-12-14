@@ -2,7 +2,7 @@ from flask import Flask
 from app.config import Config
 from app.modelos import db
 from app.vista.health_rutas import health_bp
-
+from app.vista.farmacia_rutas import farmacia_bp
 
 def create_app(config_class=Config) -> Flask:
     app = Flask(__name__)
@@ -10,5 +10,6 @@ def create_app(config_class=Config) -> Flask:
 
     db.init_app(app)
     app.register_blueprint(health_bp)
+    app.register_blueprint(farmacia_bp)
 
     return app
