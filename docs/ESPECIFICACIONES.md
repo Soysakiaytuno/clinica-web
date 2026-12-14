@@ -243,17 +243,17 @@ erDiagram
 
 ---
 
-## 3. Matriz de Trazabilidad Inicial
+## 3. Matriz de Trazabilidad (Verificada con `pytest` · 29 tests)
 
-| Entrevista | HU | Regla / Rol | Endpoint | Test (planificado) |
+| Entrevista | HU | Regla / Rol | Endpoint | Test unitario verificado (`test/`) |
 | :--- | :--- | :--- | :--- | :--- |
-| Transversal | `HU-01` | RBAC + JWT RS256 / Todos | `GET /api/auth/me` | `test_auth_jwt_rs256_y_rbac` |
-| Consulta Médica | `HU-02` | `RN-02`, `RN-06` / `MEDICO` | `POST /api/consultas`, `POST /api/consultas/{id}/reprogramar` | `test_reconsulta_ventana_3_5_dias_y_reprogramacion` |
-| Consulta Médica | `HU-03` | `RN-04` / `MEDICO` | `GET /api/consultas`, `PATCH /api/consultas/{id}` | `test_bloqueo_edicion_consulta_otro_medico` |
-| Consulta Médica / Enf. / Farm. | `HU-04` | `RN-01`, `RN-09` / `MEDICO` | `POST /api/recetas-ordenes` | `test_emision_receta_controlada_y_orden_firmada` |
-| Consulta Médica | `HU-05` | `RN-08` / `MEDICO`, `ADMIN` | `POST /api/ausencias`, `PATCH /api/ausencias/{id}/resolver` | `test_solicitud_ausencia_anticipacion_7_14_dias` |
-| Enfermería | `HU-06` | `RN-05`, `RN-09` / `ENFERMERIA` | `POST /api/enfermeria/procedimientos`, `PATCH /api/enfermeria/procedimientos/{id}/anular` | `test_procedimiento_exige_orden_y_no_borrado_fisico` |
-| Laboratorio | `HU-07` | `RN-03`, `RN-09` / `LABORATORIO` | `POST /api/laboratorio/muestras` | `test_recepcion_muestra_limite_12h_y_emergencia` |
-| Laboratorio | `HU-08` | `RN-10` / `LABORATORIO`, `MEDICO`, `PACIENTE` | `PATCH /api/laboratorio/muestras/{id}`, `GET /api/laboratorio/muestras` | `test_prueba_sensible_oculta_hasta_confirmacion_medica` |
-| Farmacia | `HU-09` | `RN-01`, `RN-11`, `RN-12` / `FARMACIA` | `POST /api/farmacia/dispensaciones` | `test_dispensacion_vigencia_90d_parcial_y_ajuste_precio` |
-| Farmacia / Transversal | `HU-10` | `RN-07`, `RN-05`, `RN-10` / `FARMACIA`, `ADMIN`, `PACIENTE` | `POST /api/farmacia/lotes/evaluar-vencimiento`, `GET /api/admin/auditoria` | `test_evaluacion_trimestral_lotes_y_auditoria` |
+| Transversal | `HU-01` | RBAC + JWT RS256 / Todos | `GET /api/auth/me` | Verificado en vivo (`401`/`403`) + `seed_roles` |
+| Consulta Médica | `HU-02` | `RN-02`, `RN-06` / `MEDICO` | `POST /api/consultas`, `POST /api/consultas/{id}/reprogramar` | `test_django_reglas.py::test_rn02_*`, `test_rn06_*` |
+| Consulta Médica | `HU-03` | `RN-04` / `MEDICO` | `GET /api/consultas`, `PATCH /api/consultas/{id}` | `test_django_reglas.py::test_rn04_*` |
+| Consulta Médica / Enf. / Farm. | `HU-04` | `RN-01`, `RN-09` / `MEDICO` | `POST /api/recetas-ordenes` | `test_flask_farmacia_enfermeria.py::test_rn01_*`, `test_rn09_*` |
+| Consulta Médica | `HU-05` | `RN-08` / `MEDICO`, `ADMIN` | `POST /api/ausencias`, `PATCH /api/ausencias/{id}/resolver` | `test_django_reglas.py::test_rn08_*` |
+| Enfermería | `HU-06` | `RN-05`, `RN-09` / `ENFERMERIA` | `POST /api/enfermeria/procedimientos`, `PATCH /api/enfermeria/procedimientos/{id}/anular` | `test_flask_farmacia_enfermeria.py::test_rn09_*`, `test_rn05_*` |
+| Laboratorio | `HU-07` | `RN-03`, `RN-09` / `LABORATORIO` | `POST /api/laboratorio/muestras` | `test_flask_laboratorio.py::test_rn03_*`, `test_rn09_*` |
+| Laboratorio | `HU-08` | `RN-10` / `LABORATORIO`, `MEDICO`, `PACIENTE` | `PATCH /api/laboratorio/muestras/{id}`, `GET /api/laboratorio/muestras` | `test_flask_laboratorio.py::test_rn10_*` |
+| Farmacia | `HU-09` | `RN-01`, `RN-11`, `RN-12` / `FARMACIA` | `POST /api/farmacia/dispensaciones` | `test_flask_farmacia_enfermeria.py::test_rn01_*`, `test_rn11_*`, `test_rn12_*` |
+| Farmacia / Transversal | `HU-10` | `RN-07`, `RN-05`, `RN-10` / `FARMACIA`, `ADMIN`, `PACIENTE` | `POST /api/farmacia/lotes/evaluar-vencimiento`, `GET /api/admin/auditoria` | `test_flask_farmacia_enfermeria.py::test_rn07_*`, `test_django_reglas.py::test_rn05_*` |
