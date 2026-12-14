@@ -229,6 +229,7 @@ erDiagram
 | Método | Endpoint | Roles autorizados | Payload JSON esperado (ejemplo) | Códigos HTTP |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Público | *(sin cuerpo)* | `200`, `503` |
+| `POST` | `/api/farmacia/validar-simulacion` | `FARMACIA` | `{"fecha_emision":"2026-10-01","es_controlado":true,"precio_base":"100.00","cantidad":2}` | `200`, `401`, `403` |
 | `GET` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | *(query: `estado`, `medicamento`, `page`)* | `200`, `401`, `403` |
 | `POST` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | `{"codigo_lote":"LOT-2026-01","medicamento_nombre":"Amoxicilina 500mg","es_controlado":false,"es_venta_libre":false,"stock_actual":120,"precio_unitario":"12.50","fecha_vencimiento":"2027-01-31"}` | `201`, `400`, `401`, `403` |
 | `POST` | `/api/farmacia/lotes/evaluar-vencimiento` | `FARMACIA`, `ADMIN` | `{"dias_alerta":90}` | `200`, `401`, `403` |
