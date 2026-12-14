@@ -12,10 +12,15 @@ class Paciente(models.Model):
         blank=True,
         related_name="perfil_paciente",
     )
-    documento_identidad = models.CharField(max_length=50, unique=True)
+    documento_identidad = models.CharField(
+        max_length=50,
+        unique=True,
+        null=True,
+        blank=True,
+    )
     nombres = models.CharField(max_length=100)
-    apellidos = models.CharField(max_length=100)
-    fecha_nacimiento = models.DateField()
+    apellidos = models.CharField(max_length=100, blank=True, default="")
+    fecha_nacimiento = models.DateField(null=True, blank=True)
     telefono = models.CharField(max_length=30, blank=True, default="")
     direccion = models.TextField(blank=True, default="")
     grupo_sanguineo = models.CharField(max_length=10, blank=True, default="")

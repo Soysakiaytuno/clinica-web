@@ -207,7 +207,7 @@ erDiagram
 | Método | Endpoint | Roles autorizados | Payload JSON esperado (ejemplo) | Códigos HTTP |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Público | *(sin cuerpo)* | `200`, `503` |
-| `GET` | `/api/me` | Todos autenticados | *(sin cuerpo)* | `200`, `401` |
+| `GET` | `/api/auth/me` | Todos autenticados (6 roles) | *(sin cuerpo; sincroniza `auth0_sub`/email y devuelve `{id, email, nombre_completo, rol, activo}`)* | `200`, `401`, `403` |
 | `GET` | `/api/pacientes` | `ADMIN`, `MEDICO`, `ENFERMERIA` | *(query: `search`, `page`, `page_size`)* | `200`, `401`, `403` |
 | `POST` | `/api/pacientes` | `ADMIN`, `MEDICO`, `ENFERMERIA` | `{"documento_identidad":"1234567","nombres":"Ana","apellidos":"Lopez","fecha_nacimiento":"1995-04-10","grupo_sanguineo":"O+"}` | `201`, `400`, `401`, `403` |
 | `GET` | `/api/consultas` | `ADMIN`, `MEDICO`, `PACIENTE` *(solo propias)* | *(query: `paciente_id`, `medico_id`, `estado`, `page`)* | `200`, `401`, `403` |
@@ -229,6 +229,7 @@ erDiagram
 | Método | Endpoint | Roles autorizados | Payload JSON esperado (ejemplo) | Códigos HTTP |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Público | *(sin cuerpo)* | `200`, `503` |
+| `POST` | `/api/farmacia/validar-simulacion` | `FARMACIA` | `{"fecha_emision":"2026-10-01","es_controlado":true,"precio_base":"100.00","cantidad":2}` | `200`, `401`, `403` |
 | `GET` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | *(query: `estado`, `medicamento`, `page`)* | `200`, `401`, `403` |
 | `POST` | `/api/farmacia/lotes` | `FARMACIA`, `ADMIN` | `{"codigo_lote":"LOT-2026-01","medicamento_nombre":"Amoxicilina 500mg","es_controlado":false,"es_venta_libre":false,"stock_actual":120,"precio_unitario":"12.50","fecha_vencimiento":"2027-01-31"}` | `201`, `400`, `401`, `403` |
 | `POST` | `/api/farmacia/lotes/evaluar-vencimiento` | `FARMACIA`, `ADMIN` | `{"dias_alerta":90}` | `200`, `401`, `403` |
@@ -246,7 +247,7 @@ erDiagram
 
 | Entrevista | HU | Regla / Rol | Endpoint | Test (planificado) |
 | :--- | :--- | :--- | :--- | :--- |
-| Transversal | `HU-01` | RBAC + JWT RS256 / Todos | `GET /api/me` | `test_auth_jwt_rs256_y_rbac` |
+| Transversal | `HU-01` | RBAC + JWT RS256 / Todos | `GET /api/auth/me` | `test_auth_jwt_rs256_y_rbac` |
 | Consulta Médica | `HU-02` | `RN-02`, `RN-06` / `MEDICO` | `POST /api/consultas`, `POST /api/consultas/{id}/reprogramar` | `test_reconsulta_ventana_3_5_dias_y_reprogramacion` |
 | Consulta Médica | `HU-03` | `RN-04` / `MEDICO` | `GET /api/consultas`, `PATCH /api/consultas/{id}` | `test_bloqueo_edicion_consulta_otro_medico` |
 | Consulta Médica / Enf. / Farm. | `HU-04` | `RN-01`, `RN-09` / `MEDICO` | `POST /api/recetas-ordenes` | `test_emision_receta_controlada_y_orden_firmada` |

@@ -25,3 +25,19 @@ Este registro documenta problemas reales encontrados durante la construcción de
   1. Se reescribió `db/esquemas.sql` explícitamente en **UTF-8 sin BOM** (registrado en el commit `bb0ff4a`).
   2. Se reinicializó el contenedor de base de datos y se validó con `psql -c "\dn"` que tanto `clinica` como `operaciones` quedaran creados correctamente bajo el usuario `clinica_admin`.
 - **Lección aprendida / Prevención:** En Windows, evitar crear archivos SQL, YAML, `.env` o scripts de configuración con `>` en PowerShell 5.1; usar siempre el editor configurado en **UTF-8 sin BOM** o utilidades explícitas que garanticen UTF-8 puro.
+
+---
+
+## Incidente 03 · Desajuste de claim Auth0 y errores de definición en el Blueprint de Farmacia
+
+- **Componente afectado:** `flask/app/auth/auth0_jwt.py` y `flask/app/vista/farmacia_rutas.py`
+- **Síntoma:** Al preparar la primera ruta protegida `POST /api/farmacia/validar-simulacion` para probar respuestas `401` y `403`, se detectaron cuatro fallos previos a la prueba en vivo:
+  1. `@staticmethod` colocado sobre una función de módulo (`get_jwks_client`) en `auth0_jwt.py`.
+  2. Desajuste entre el namespace del claim de rol enviado por la Action de Auth0 (`https://clinica-web/rol`) y el leído en Flask (`https://clinica.com/rol`).
+  3. Typo `jsonfy` en lugar de `jsonify` en `farmacia_rutas.py`.
+  4. `url_prefix="/farmacia"` sin `/api` y `@farmacia_bp.route(...)` sin `methods=["POST"]`, lo que habría provocado `404` / `405` al recibir `POST /api/farmacia/validar-simulacion`.
+- **Solución aplicada:**
+  1. Se removió `@staticmethod`, se alineó el claim a `https://clinica-web/rol` y se normalizó el rol a mayúsculas (`.upper()`).
+  2. Se corrigió `jsonify`, se ajustó `url_prefix="/api/farmacia"` y se usó `@farmacia_bp.post("/validar-simulacion")` encima de `@requires_role("FARMACIA")`.
+  3. Se reconstruyó el contenedor `flask` (`docker compose up -d --build flask`) para instalar `PyJWT[crypto]` y recargar las variables de Auth0 desde `.env`, verificando respuestas `401` sin token y con token inválido.
+- **Lección aprendida / Prevención:** Mantener una convención única de *namespace* de claims entre Auth0, Django y Flask (`https://clinica-web/rol`), usar siempre los decoradores específicos de método en Flask (`@bp.post`, `@bp.get`) y reconstruir la imagen cada vez que se agregue una dependencia a `requirements.txt`.
