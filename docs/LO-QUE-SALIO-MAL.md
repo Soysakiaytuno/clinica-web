@@ -75,3 +75,39 @@ Este registro documenta problemas reales encontrados durante la construcción de
 - **Causa raíz:** Uso de plantillas numéricas rápidas sin validar contra las enumeraciones de los modelos ni contra `farmacia.py`.
 - **Solución aplicada:** Se reescribió `db/seed_100k.py` con catálogos clínicos realistas (nombres, direcciones, medicamentos controlados/receta/venta libre, diagnósticos CIE-10, pruebas sensibles VIH/VDRL y signos vitales por triaje), se alinearon todos los estados y tipos, y se ejecutó `--reset` verificando 100,000 filas en cada una de las 6 tablas transaccionales (commit `910931a`).
 - **Lección aprendida / Prevención:** Todo script de seed debe respetar exactamente las mismas enumeraciones (`choices`) y fórmulas que la capa `servicio/` y `modelos/`.
+
+---
+
+## Incidente 07 · Falta de `vite-env.d.ts` al compilar TypeScript (`TS2339`)
+
+- **Componente afectado:** `frontend/src/api/httpClient.ts` y `frontend/src/main.tsx`
+- **Síntoma:** Al ejecutar el primer `npm run build` (`tsc -b && vite build`), TypeScript falló con 6 errores `TS2339: Property 'env' does not exist on type 'ImportMeta'`.
+- **Causa raíz:** Al crear la configuración de Vite + TypeScript desde cero no se había incluido el archivo de declaración `frontend/src/vite-env.d.ts` con `/// <reference types="vite/client" />`, necesario para que TypeScript reconozca `import.meta.env`.
+- **Solución aplicada:** Se agregó `frontend/src/vite-env.d.ts` y `npm run build` compiló sin errores en `1.29 s`.
+- **Lección aprendida / Prevención:** Incluir siempre `src/vite-env.d.ts` desde el bootstrap de cualquier proyecto Vite + TypeScript.
+
+---
+
+## Incidente 08 · `Callback URL mismatch` en Auth0 y *race condition* post-login en `HomeRedirect`
+
+- **Componente afectado:** Auth0 Dashboard, `frontend/src/auth/AuthContext.tsx`, `frontend/src/pages/HomeRedirect.tsx` y `frontend/src/pages/LoginPage.tsx`
+- **Síntoma:**
+  1. Al presionar *Iniciar sesión con Auth0*, Auth0 mostró `Callback URL mismatch`.
+  2. Tras agregar `http://localhost:5173` en Auth0, la app volvía del login pero se quedaba atrapada en `/login` sin avanzar ni mostrar mensaje de error.
+- **Causa raíz:**
+  1. `http://localhost:5173` no estaba registrado en *Allowed Callback URLs*, *Allowed Logout URLs* y *Allowed Web Origins* de la SPA en Auth0.
+  2. En el primer render posterior al callback (`isAuthenticated = true`, `isLoading = false`), `useEffect` todavía no había disparado `sincronizarPerfil()`, por lo que `cargandoPerfil` era `false` y `rol` era `null`; `HomeRedirect` interpretaba `rol === null` y redirigía de vuelta a `/login`. Además, `LoginPage` no mostraba `error` de `useAuth0()`.
+- **Solución aplicada:**
+  1. Se registró `http://localhost:5173` en las 3 listas de Auth0 Dashboard.
+  2. Se agregó el estado `sincronizado` en `AuthContext` (`estaCargando = isAuthenticated && (!sincronizado || cargandoPerfil)`), se evitó que `HomeRedirect` rebote a `/login` (mostrando botón *Reintentar*) y se visibilizaron los errores de Auth0 en `LoginPage` (commit `95b8b4a`).
+- **Lección aprendida / Prevención:** Nunca asumir que `cargando === false` implica que una sincronización asíncrona ya terminó; usar una bandera explícita `sincronizado` y mostrar siempre los errores del proveedor de identidad en la pantalla de login.
+
+---
+
+## Incidente 09 · Violación de la Regla de los Hooks y estado no reactivo en `AdminMetricasPage.tsx`
+
+- **Componente afectado:** `frontend/src/pages/admin/AdminMetricasPage.tsx`
+- **Síntoma:** Error de compilación en la línea `await useApiFetch<MetricasAdminResponse>(...)` y variables `let metricas`, `let loading`, `let error` declaradas a nivel de módulo fuera del componente React.
+- **Causa raíz:** En React los Hooks (`useApiFetch`, `useState`, `useCallback`, `useEffect`) solo pueden invocarse en el nivel superior de un componente funcional, y `useApiFetch()` es un hook que retorna `{ apiFetch }` (la función genérica que realiza el `fetch`). Además, mutar variables `let` fuera del componente no dispara re-renders.
+- **Solución aplicada:** Se movió todo el estado a `useState` dentro de `AdminMetricasPage`, se desestructuró `const { apiFetch } = useApiFetch()` y se disparó la carga inicial desde `useEffect`, logrando compilación limpia y visualización de las 7 tarjetas KPI sobre los 600,000 registros (commit `59491f3`).
+- **Lección aprendida / Prevención:** Mantener todos los Hooks en el nivel superior del componente y usar `useState`/`useEffect` para cualquier dato asíncrono que deba reflejarse en la UI.
