@@ -53,6 +53,8 @@ def sincronizar_usuario_auth0(
 
     if usuario.rol.nombre == "PACIENTE":
         usuario_repo.asegurar_perfil_paciente(usuario)
+    else:
+        usuario_repo.asegurar_perfil_personal(usuario)
 
     if not usuario.activo:
         raise UsuarioInactivoError("La cuenta de usuario se encuentra inactiva.")

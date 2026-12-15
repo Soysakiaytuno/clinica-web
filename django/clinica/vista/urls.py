@@ -8,6 +8,7 @@ from clinica.vista.admin_views import (
 )
 from clinica.vista.ausencias_views import ausencia_resolver, ausencias_coleccion
 from clinica.vista.auth_views import validar_usuario
+from clinica.vista.catalogos_views import catalogo_pacientes, catalogo_personal
 from clinica.vista.citas_views import (
     cita_anular,
     cita_detalle,
@@ -22,6 +23,9 @@ from clinica.vista.internal_views import actualizar_estado_receta_interno
 urlpatterns = [
     path("health", health_check, name="health-check"),
     path("auth/me", validar_usuario, name="auth-usuario"),
+    # Catálogos ligeros para selectores del frontend
+    path("catalogos/pacientes", catalogo_pacientes, name="catalogo-pacientes"),
+    path("catalogos/personal", catalogo_personal, name="catalogo-personal"),
     # Consultas, citas, reconsultas y órdenes
     path("citas", citas_coleccion, name="citas-coleccion"),
     path("citas/<uuid:consulta_id>", cita_detalle, name="cita-detalle"),

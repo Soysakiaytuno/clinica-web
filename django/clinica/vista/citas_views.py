@@ -5,6 +5,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from clinica.auth.auth0_jwt import requires_role
+from clinica.repositorio import usuario_repo
 from clinica.repositorio.clinica_repo import AdminRepo, AuditoriaRepo, CitaRepo, OrdenRepo
 from clinica.repositorio.paginacion import leer_parametros_paginacion
 from clinica.servicio import auditoria_service, citas_service
@@ -239,7 +240,9 @@ def ordenes_coleccion(request):
     datos = request.data or {}
     usuario = obtener_usuario_actual(request)
     personal = admin_repo.obtener_perfil_personal_por_usuario(usuario.id)
-    medico_id = datos.get("medico_id") or (str(personal.id) if personal else None)
+    if personal is None:
+        personal = usuario_repo.asegurar_perfil_personal(usuario)
+    medico_id = datos.get("medico_id") or str(personal.id)
     consulta_id = datos.get("consulta_id")
     paciente_id = datos.get("paciente_id")
     tipo = (datos.get("tipo") or "").upper()
