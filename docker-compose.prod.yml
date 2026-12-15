@@ -1,0 +1,111 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: clinica_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER es obligatorio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD es obligatorio}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB es obligatorio}
+    # Sin puerto 5432 expuesto al host: accesible únicamente en la red interna
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  django:
+    build:
+      context: ./django
+      dockerfile: Dockerfile
+    container_name: clinica_django
+    restart: unless-stopped
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "backend.${BASE_DOMAIN:?BASE_DOMAIN es obligatorio},django,localhost"
+      CORS_ALLOWED_ORIGINS: "https://${BASE_DOMAIN},https://admin.${BASE_DOMAIN}"
+    networks:
+      - internal_net
+      - proxy_net
+    depends_on:
+      db:
+        condition: service_healthy
+
+  flask:
+    build:
+      context: ./flask
+      dockerfile: Dockerfile
+    container_name: clinica_flask
+    restart: unless-stopped
+    command: gunicorn wsgi:app --bind 0.0.0.0:5000 --workers 3 --timeout 60
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      FLASK_DEBUG: "0"
+      DJANGO_INTERNAL_URL: http://django:8000
+      CORS_ALLOWED_ORIGINS: "https://${BASE_DOMAIN},https://admin.${BASE_DOMAIN}"
+    networks:
+      - internal_net
+      - proxy_net
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_AUTH0_DOMAIN: ${AUTH0_DOMAIN:?AUTH0_DOMAIN es obligatorio}
+        VITE_AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:?AUTH0_CLIENT_ID es obligatorio}
+        VITE_AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:?AUTH0_AUDIENCE es obligatorio}
+        VITE_DJANGO_URL: https://backend.${BASE_DOMAIN}
+        VITE_FLASK_URL: https://servicios.${BASE_DOMAIN}
+    container_name: clinica_frontend
+    restart: unless-stopped
+    networks:
+      - proxy_net
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: clinica_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN es obligatorio}
+      NGINX_ENVSUBST_FILTER: BASE_DOMAIN
+    volumes:
+      - ./infra/nginx/clinica.conf:/etc/nginx/templates/default.conf.template:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
+    networks:
+      - proxy_net
+    depends_on:
+      - frontend
+      - django
+      - flask
+
+networks:
+  internal_net:
+    driver: bridge
+    internal: true
+  proxy_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  certbot_webroot:
