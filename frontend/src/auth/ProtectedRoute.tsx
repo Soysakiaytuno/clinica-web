@@ -1,25 +1,30 @@
+import { useAuth0 } from "@auth0/auth0-react";
 import type { ReactNode } from "react";
-import { Outlet } from "react-router-dom";
+import { Navigate, Outlet } from "react-router-dom";
+import { AccessDeniedPage } from "../pages/AccessDeniedPage";
 import type { Rol } from "../types/api";
+import { useAuthPerfil } from "./AuthContext";
 
 export interface ProtectedRouteProps {
   allowedRoles?: Rol[];
   children?: ReactNode;
 }
 
-/**
- * PRÁCTICA MANUAL:
- * Completa la lógica del guard de rutas usando `useAuth0()`, `useAuthPerfil()`,
- * `<Navigate to="/login" replace />` y `<AccessDeniedPage />`:
- *
- * 1. Mientras `isLoading` o `cargandoPerfil` sean `true`, muestra un estado de carga simple.
- * 2. Si `!isAuthenticated`, redirige a `/login` con `<Navigate to="/login" replace />`.
- * 3. Si `allowedRoles` tiene elementos y `!rol || !allowedRoles.includes(rol)`,
- *    renderiza `<AccessDeniedPage />` (403).
- * 4. Si todo es válido, renderiza `children ?? <Outlet />`.
- */
 export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
-  // TODO: reemplaza estas líneas con los 4 pasos descritos arriba
-  void allowedRoles;
+  const { isAuthenticated, isLoading } = useAuth0();
+  const { rol, cargandoPerfil } = useAuthPerfil();
+
+  if (isLoading || cargandoPerfil) {
+    return <div className="center-screen">Verificando acceso...</div>;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && allowedRoles.length > 0 && (!rol || !allowedRoles.includes(rol))) {
+    return <AccessDeniedPage />;
+  }
+
   return <>{children ?? <Outlet />}</>;
 }
