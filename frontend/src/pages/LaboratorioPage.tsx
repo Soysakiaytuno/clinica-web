@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiRequestError, FLASK_URL, useApiFetch } from "../api/httpClient";
+import { ApiRequestError, DJANGO_URL, FLASK_URL, useApiFetch } from "../api/httpClient";
 import { useAuthPerfil } from "../auth/AuthContext";
 import { DataState } from "../components/DataState";
 import { Pagination } from "../components/Pagination";
-import type { MuestraLabItem, PaginatedResponse } from "../types/api";
+import type { MuestraLabItem, OrdenItem, PaginatedResponse } from "../types/api";
 
 export function LaboratorioPage() {
   const { apiFetch } = useApiFetch();
   const { rol, perfil } = useAuthPerfil();
 
   const [muestras, setMuestras] = useState<MuestraLabItem[]>([]);
+  const [ordenesLab, setOrdenesLab] = useState<OrdenItem[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -30,6 +31,16 @@ export function LaboratorioPage() {
   const [esSensible, setEsSensible] = useState(false);
 
   const pageSize = 20;
+
+  useEffect(() => {
+    if (rol !== "LABORATORIO") return;
+    void apiFetch<PaginatedResponse<OrdenItem>>(
+      `${DJANGO_URL}/api/ordenes?tipo=LABORATORIO&page=1&page_size=30`,
+      { abortKey: "lab-ordenes-select", useCache: true }
+    )
+      .then((res) => setOrdenesLab(res.items))
+      .catch(() => {});
+  }, [apiFetch, rol]);
 
   const cargarMuestras = useCallback(async () => {
     setLoading(true);
@@ -69,8 +80,8 @@ export function LaboratorioPage() {
       await apiFetch<MuestraLabItem>(`${FLASK_URL}/api/laboratorio/muestras`, {
         method: "POST",
         body: {
-          orden_id: ordenId.trim(),
-          paciente_id: pacienteId.trim() || null,
+          orden_id: ordenId,
+          paciente_id: pacienteId || null,
           tipo_muestra: tipoMuestra,
           orden_firmada: ordenFirmada,
           condiciones_cumplidas: condicionesCumplidas,
@@ -141,23 +152,30 @@ export function LaboratorioPage() {
           <strong>Recepcionar nueva muestra</strong>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="lab-orden">ID Orden médica (UUID)</label>
-              <input
+              <label htmlFor="lab-orden">Orden médica de laboratorio</label>
+              <select
                 id="lab-orden"
-                className="input"
+                className="select"
                 value={ordenId}
-                onChange={(e) => setOrdenId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setOrdenId(id);
+                  const ord = ordenesLab.find((o) => o.id === id);
+                  if (ord) {
+                    setPacienteId(ord.paciente_id);
+                    setOrdenFirmada(ord.firmada);
+                    if (!tipoMuestra) setTipoMuestra(ord.descripcion);
+                  }
+                }}
                 required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="lab-pac">ID Paciente (opcional)</label>
-              <input
-                id="lab-pac"
-                className="input"
-                value={pacienteId}
-                onChange={(e) => setPacienteId(e.target.value)}
-              />
+              >
+                <option value="">Selecciona una orden médica...</option>
+                {ordenesLab.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.paciente_nombre} · {o.descripcion} ({o.firmada ? "Firmada" : "Sin firma"})
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="lab-tipo">Tipo de prueba / muestra</label>

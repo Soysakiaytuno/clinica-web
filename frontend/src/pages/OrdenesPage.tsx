@@ -3,13 +3,14 @@ import { ApiRequestError, DJANGO_URL, useApiFetch } from "../api/httpClient";
 import { useAuthPerfil } from "../auth/AuthContext";
 import { DataState } from "../components/DataState";
 import { Pagination } from "../components/Pagination";
-import type { OrdenItem, PaginatedResponse } from "../types/api";
+import type { CitaItem, OrdenItem, PaginatedResponse } from "../types/api";
 
 export function OrdenesPage() {
   const { apiFetch } = useApiFetch();
   const { rol } = useAuthPerfil();
 
   const [items, setItems] = useState<OrdenItem[]>([]);
+  const [citasDisponibles, setCitasDisponibles] = useState<CitaItem[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [tipoFiltro, setTipoFiltro] = useState("");
@@ -31,6 +32,16 @@ export function OrdenesPage() {
   const [indicaciones, setIndicaciones] = useState("");
 
   const pageSize = 20;
+
+  useEffect(() => {
+    if (rol !== "MEDICO" && rol !== "ADMIN") return;
+    void apiFetch<PaginatedResponse<CitaItem>>(`${DJANGO_URL}/api/citas?page=1&page_size=30`, {
+      abortKey: "ordenes-citas-select",
+      useCache: true,
+    })
+      .then((res) => setCitasDisponibles(res.items))
+      .catch(() => {});
+  }, [apiFetch, rol]);
 
   const cargarOrdenes = useCallback(async () => {
     setLoading(true);
@@ -71,8 +82,8 @@ export function OrdenesPage() {
       await apiFetch<OrdenItem>(`${DJANGO_URL}/api/ordenes`, {
         method: "POST",
         body: {
-          consulta_id: consultaId.trim(),
-          paciente_id: pacienteId.trim(),
+          consulta_id: consultaId,
+          paciente_id: pacienteId,
           tipo,
           es_controlado: esControlado,
           firmada,
@@ -110,24 +121,26 @@ export function OrdenesPage() {
           <strong>Emitir receta u orden</strong>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="ord-consulta">ID Consulta (UUID)</label>
-              <input
+              <label htmlFor="ord-consulta">Consulta / Paciente</label>
+              <select
                 id="ord-consulta"
-                className="input"
+                className="select"
                 value={consultaId}
-                onChange={(e) => setConsultaId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setConsultaId(id);
+                  const cita = citasDisponibles.find((c) => c.id === id);
+                  if (cita) setPacienteId(cita.paciente_id);
+                }}
                 required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ord-paciente">ID Paciente (UUID)</label>
-              <input
-                id="ord-paciente"
-                className="input"
-                value={pacienteId}
-                onChange={(e) => setPacienteId(e.target.value)}
-                required
-              />
+              >
+                <option value="">Selecciona una consulta...</option>
+                {citasDisponibles.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {new Date(c.fecha_hora_programada).toLocaleDateString("es-BO")} · {c.paciente_nombre} ({c.medico_nombre})
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="ord-tipo">Tipo</label>
@@ -149,6 +162,7 @@ export function OrdenesPage() {
                 className="input"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
+                placeholder="Ej. Amoxicilina 500 mg / Hemograma completo"
                 required
               />
             </div>

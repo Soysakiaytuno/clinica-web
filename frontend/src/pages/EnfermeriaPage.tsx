@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiRequestError, FLASK_URL, useApiFetch } from "../api/httpClient";
+import { ApiRequestError, DJANGO_URL, FLASK_URL, useApiFetch } from "../api/httpClient";
+import { usePacientesCatalogo } from "../api/useCatalogos";
 import { useAuthPerfil } from "../auth/AuthContext";
 import { DataState } from "../components/DataState";
 import { Pagination } from "../components/Pagination";
-import type { PaginatedResponse, ProcedimientoEnfermeriaItem } from "../types/api";
+import type { OrdenItem, PaginatedResponse, ProcedimientoEnfermeriaItem } from "../types/api";
 
 export function EnfermeriaPage() {
   const { apiFetch } = useApiFetch();
   const { rol } = useAuthPerfil();
+
+  const [buscarPaciente, setBuscarPaciente] = useState("");
+  const pacientes = usePacientesCatalogo(buscarPaciente);
+  const [ordenesEnf, setOrdenesEnf] = useState<OrdenItem[]>([]);
 
   const [items, setItems] = useState<ProcedimientoEnfermeriaItem[]>([]);
   const [page, setPage] = useState(1);
@@ -34,6 +39,16 @@ export function EnfermeriaPage() {
   const [observaciones, setObservaciones] = useState("");
 
   const pageSize = 20;
+
+  useEffect(() => {
+    if (rol !== "ENFERMERIA") return;
+    void apiFetch<PaginatedResponse<OrdenItem>>(
+      `${DJANGO_URL}/api/ordenes?tipo=ENFERMERIA&page=1&page_size=30`,
+      { abortKey: "enf-ordenes-select", useCache: true }
+    )
+      .then((res) => setOrdenesEnf(res.items))
+      .catch(() => {});
+  }, [apiFetch, rol]);
 
   const cargarProcedimientos = useCallback(async () => {
     setLoading(true);
@@ -80,11 +95,11 @@ export function EnfermeriaPage() {
         {
           method: "POST",
           body: {
-            paciente_id: pacienteId.trim(),
+            paciente_id: pacienteId,
             tipo_procedimiento: tipoProcedimiento,
             prioridad_triaje: prioridadTriaje,
             requiere_medicacion: requiereMedicacion,
-            orden_id: ordenId.trim() || null,
+            orden_id: ordenId || null,
             orden_firmada: ordenFirmada,
             signos_vitales_json: { pa, fc: Number(fc), temp: Number(temp) },
             observaciones,
@@ -144,14 +159,31 @@ export function EnfermeriaPage() {
           <strong>Registrar triaje o procedimiento</strong>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="enf-pac">ID Paciente (UUID)</label>
+              <label htmlFor="enf-buscar-pac">Filtrar paciente</label>
               <input
-                id="enf-pac"
+                id="enf-buscar-pac"
                 className="input"
+                placeholder="Nombre o CI..."
+                value={buscarPaciente}
+                onChange={(e) => setBuscarPaciente(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="enf-pac">Paciente</label>
+              <select
+                id="enf-pac"
+                className="select"
                 value={pacienteId}
                 onChange={(e) => setPacienteId(e.target.value)}
                 required
-              />
+              >
+                <option value="">Selecciona un paciente...</option>
+                {pacientes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nombre} (CI: {p.documento_identidad})
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="enf-tipo">Tipo de procedimiento</label>
@@ -213,13 +245,28 @@ export function EnfermeriaPage() {
             {requiereMedicacion && (
               <>
                 <div className="field">
-                  <label htmlFor="enf-ord">ID Orden médica (UUID)</label>
-                  <input
+                  <label htmlFor="enf-ord">Orden médica de enfermería</label>
+                  <select
                     id="enf-ord"
-                    className="input"
+                    className="select"
                     value={ordenId}
-                    onChange={(e) => setOrdenId(e.target.value)}
-                  />
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setOrdenId(id);
+                      const ord = ordenesEnf.find((o) => o.id === id);
+                      if (ord) {
+                        setOrdenFirmada(ord.firmada);
+                        if (!pacienteId) setPacienteId(ord.paciente_id);
+                      }
+                    }}
+                  >
+                    <option value="">Selecciona una orden médica...</option>
+                    {ordenesEnf.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.paciente_nombre} · {o.descripcion} ({o.firmada ? "Firmada" : "Sin firma"})
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <label className="field-check">
                   <input

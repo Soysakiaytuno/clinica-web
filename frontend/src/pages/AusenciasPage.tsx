@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiRequestError, DJANGO_URL, useApiFetch } from "../api/httpClient";
+import { usePersonalCatalogo } from "../api/useCatalogos";
 import { useAuthPerfil } from "../auth/AuthContext";
 import { DataState } from "../components/DataState";
 import { Pagination } from "../components/Pagination";
@@ -8,11 +9,13 @@ import type { AusenciaItem, PaginatedResponse } from "../types/api";
 export function AusenciasPage() {
   const { apiFetch } = useApiFetch();
   const { rol } = useAuthPerfil();
+  const personal = usePersonalCatalogo();
 
   const [items, setItems] = useState<AusenciaItem[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [suplentePorAusencia, setSuplentePorAusencia] = useState<Record<string, string>>({});
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export function AusenciasPage() {
         body: { fecha_inicio: fechaInicio, fecha_fin: fechaFin, motivo },
         invalidatePrefix: `${DJANGO_URL}/api/ausencias`,
       });
-      setFormOk("Solicitud de ausencia registrada (RN-08).");
+      setFormOk("Solicitud de ausencia registrada a tu nombre (RN-08).");
       setMotivo("");
       void cargarAusencias();
     } catch (err) {
@@ -82,12 +85,7 @@ export function AusenciasPage() {
   }
 
   async function resolverAusencia(id: string, nuevoEstado: "APROBADA" | "RECHAZADA") {
-    let suplenteId: string | undefined;
-    if (nuevoEstado === "APROBADA") {
-      const input = window.prompt("UUID del personal suplente (obligatorio por RN-08):");
-      if (!input) return;
-      suplenteId = input.trim();
-    }
+    const suplenteId = nuevoEstado === "APROBADA" ? suplentePorAusencia[id] || undefined : undefined;
     setFormError(null);
     setFormOk(null);
     try {
@@ -119,7 +117,7 @@ export function AusenciasPage() {
       </div>
 
       <form className="card" onSubmit={(e) => void solicitarAusencia(e)}>
-        <strong>Solicitar ausencia</strong>
+        <strong>Solicitar ausencia (se registra automáticamente con tu perfil actual)</strong>
         <div className="form-grid">
           <div className="field">
             <label htmlFor="aus-inicio">Fecha inicio</label>
@@ -224,6 +222,26 @@ export function AusenciasPage() {
                     <td>
                       {a.estado === "PENDIENTE" && (
                         <div className="actions-row">
+                          <select
+                            className="select"
+                            aria-label={`Suplente para ${a.personal_nombre}`}
+                            value={suplentePorAusencia[a.id] || ""}
+                            onChange={(e) =>
+                              setSuplentePorAusencia((prev) => ({
+                                ...prev,
+                                [a.id]: e.target.value,
+                              }))
+                            }
+                          >
+                            <option value="">Elegir suplente...</option>
+                            {personal
+                              .filter((p) => p.id !== a.personal_id)
+                              .map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.nombre} ({p.area})
+                                </option>
+                              ))}
+                          </select>
                           <button
                             type="button"
                             className="btn-primary btn-sm"

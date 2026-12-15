@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiRequestError, DJANGO_URL, useApiFetch } from "../api/httpClient";
+import { usePacientesCatalogo, usePersonalCatalogo } from "../api/useCatalogos";
 import { DataState } from "../components/DataState";
 import { Pagination } from "../components/Pagination";
 import type { CitaItem, PaginatedResponse } from "../types/api";
@@ -20,7 +21,11 @@ export function CitasPage() {
   const [formOk, setFormOk] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // Formulario resiliente: conserva los valores escritos si el backend devuelve 422/403
+  // Selectores legibles por nombre (cero UUIDs escritos a mano)
+  const [buscarPaciente, setBuscarPaciente] = useState("");
+  const pacientes = usePacientesCatalogo(buscarPaciente);
+  const medicos = usePersonalCatalogo("MEDICO");
+
   const [pacienteId, setPacienteId] = useState("");
   const [medicoId, setMedicoId] = useState("");
   const [tipo, setTipo] = useState("NORMAL");
@@ -60,6 +65,8 @@ export function CitasPage() {
     void cargarCitas();
   }, [cargarCitas]);
 
+  const consultasCompletadas = items.filter((c) => c.estado === "COMPLETADA");
+
   async function manejarCrear(e: FormEvent) {
     e.preventDefault();
     setEnviando(true);
@@ -70,14 +77,14 @@ export function CitasPage() {
       const body =
         tipo === "RECONSULTA"
           ? {
-              consulta_origen_id: consultaOrigenId.trim(),
-              medico_id: medicoId.trim(),
+              consulta_origen_id: consultaOrigenId,
+              medico_id: medicoId,
               fecha_hora_programada: fechaHora,
               motivo_consulta: motivo,
             }
           : {
-              paciente_id: pacienteId.trim(),
-              medico_id: medicoId.trim(),
+              paciente_id: pacienteId,
+              medico_id: medicoId,
               tipo,
               fecha_hora_programada: fechaHora,
               motivo_consulta: motivo,
@@ -172,39 +179,75 @@ export function CitasPage() {
               <option value="EMERGENCIA">EMERGENCIA</option>
             </select>
           </div>
+
           {tipo === "RECONSULTA" ? (
             <div className="field">
-              <label htmlFor="cita-origen">ID Consulta origen (UUID)</label>
-              <input
+              <label htmlFor="cita-origen">Consulta de origen (completada)</label>
+              <select
                 id="cita-origen"
-                className="input"
+                className="select"
                 value={consultaOrigenId}
                 onChange={(e) => setConsultaOrigenId(e.target.value)}
                 required
-              />
+              >
+                <option value="">Selecciona una consulta previa...</option>
+                {consultasCompletadas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {new Date(c.fecha_hora_programada).toLocaleDateString("es-BO")} · {c.paciente_nombre} · {c.diagnostico || c.motivo_consulta}
+                  </option>
+                ))}
+              </select>
             </div>
           ) : (
-            <div className="field">
-              <label htmlFor="cita-paciente">ID Paciente (UUID)</label>
-              <input
-                id="cita-paciente"
-                className="input"
-                value={pacienteId}
-                onChange={(e) => setPacienteId(e.target.value)}
-                required
-              />
-            </div>
+            <>
+              <div className="field">
+                <label htmlFor="cita-buscar-pac">Filtrar paciente</label>
+                <input
+                  id="cita-buscar-pac"
+                  className="input"
+                  placeholder="Nombre o CI..."
+                  value={buscarPaciente}
+                  onChange={(e) => setBuscarPaciente(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="cita-paciente">Paciente</label>
+                <select
+                  id="cita-paciente"
+                  className="select"
+                  value={pacienteId}
+                  onChange={(e) => setPacienteId(e.target.value)}
+                  required
+                >
+                  <option value="">Selecciona un paciente...</option>
+                  {pacientes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre} (CI: {p.documento_identidad})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
           )}
+
           <div className="field">
-            <label htmlFor="cita-medico">ID Médico (UUID)</label>
-            <input
+            <label htmlFor="cita-medico">Médico</label>
+            <select
               id="cita-medico"
-              className="input"
+              className="select"
               value={medicoId}
               onChange={(e) => setMedicoId(e.target.value)}
               required
-            />
+            >
+              <option value="">Selecciona un médico...</option>
+              {medicos.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nombre} — {m.especialidad || m.area}
+                </option>
+              ))}
+            </select>
           </div>
+
           <div className="field">
             <label htmlFor="cita-fecha">Fecha y hora</label>
             <input
@@ -321,6 +364,19 @@ export function CitasPage() {
                   <td>{c.diagnostico || c.motivo_consulta}</td>
                   <td>
                     <div className="actions-row">
+                      {c.estado === "COMPLETADA" && (
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => {
+                            setTipo("RECONSULTA");
+                            setConsultaOrigenId(c.id);
+                            setMedicoId(c.medico_id);
+                          }}
+                        >
+                          Reconsulta
+                        </button>
+                      )}
                       {(c.estado === "PROGRAMADA" || c.estado === "NO_ASISTIO") && (
                         <button
                           type="button"

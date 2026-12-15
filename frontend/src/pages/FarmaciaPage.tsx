@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiRequestError, FLASK_URL, useApiFetch } from "../api/httpClient";
+import { ApiRequestError, DJANGO_URL, FLASK_URL, useApiFetch } from "../api/httpClient";
 import { useAuthPerfil } from "../auth/AuthContext";
 import { DataState } from "../components/DataState";
 import { Pagination } from "../components/Pagination";
 import type {
   DispensacionItem,
   LoteFarmaciaItem,
+  OrdenItem,
   PaginatedResponse,
 } from "../types/api";
 
@@ -14,6 +15,7 @@ export function FarmaciaPage() {
   const { rol } = useAuthPerfil();
 
   const [lotes, setLotes] = useState<LoteFarmaciaItem[]>([]);
+  const [recetas, setRecetas] = useState<OrdenItem[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -25,7 +27,6 @@ export function FarmaciaPage() {
   const [formOk, setFormOk] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // Formulario resiliente de dispensación (RN-01, RN-11, RN-12)
   const [loteId, setLoteId] = useState("");
   const [ordenId, setOrdenId] = useState("");
   const [cantidadSolicitada, setCantidadSolicitada] = useState("1");
@@ -35,6 +36,16 @@ export function FarmaciaPage() {
   const [observaciones, setObservaciones] = useState("");
 
   const pageSize = 20;
+
+  useEffect(() => {
+    if (rol !== "FARMACIA") return;
+    void apiFetch<PaginatedResponse<OrdenItem>>(
+      `${DJANGO_URL}/api/ordenes?tipo=RECETA&page=1&page_size=30`,
+      { abortKey: "farmacia-recetas-select", useCache: true }
+    )
+      .then((res) => setRecetas(res.items))
+      .catch(() => {});
+  }, [apiFetch, rol]);
 
   const cargarLotes = useCallback(async () => {
     setLoading(true);
@@ -100,8 +111,8 @@ export function FarmaciaPage() {
       const disp = await apiFetch<DispensacionItem>(`${FLASK_URL}/api/farmacia/dispensaciones`, {
         method: "POST",
         body: {
-          lote_id: loteId.trim(),
-          orden_id: ordenId.trim() || null,
+          lote_id: loteId,
+          orden_id: ordenId || null,
           cantidad_solicitada: Number(cantidadSolicitada),
           cantidad_entregada: Number(cantidadEntregada),
           es_controlado: esControlado,
@@ -145,23 +156,50 @@ export function FarmaciaPage() {
           <strong>Dispensar medicamento</strong>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="disp-lote">ID Lote (UUID)</label>
-              <input
+              <label htmlFor="disp-lote">Lote de medicamento</label>
+              <select
                 id="disp-lote"
-                className="input"
+                className="select"
                 value={loteId}
-                onChange={(e) => setLoteId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setLoteId(id);
+                  const found = lotes.find((l) => l.id === id);
+                  if (found) setEsControlado(found.es_controlado);
+                }}
                 required
-              />
+              >
+                <option value="">Selecciona un lote (o pulsa "Usar lote")...</option>
+                {lotes.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.codigo_lote} · {l.medicamento_nombre} (Stock: {l.stock_actual} · {l.estado})
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
-              <label htmlFor="disp-orden">ID Receta (opcional)</label>
-              <input
+              <label htmlFor="disp-orden">Receta médica (opcional)</label>
+              <select
                 id="disp-orden"
-                className="input"
+                className="select"
                 value={ordenId}
-                onChange={(e) => setOrdenId(e.target.value)}
-              />
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setOrdenId(id);
+                  const rec = recetas.find((r) => r.id === id);
+                  if (rec) {
+                    setEsControlado(rec.es_controlado);
+                    setFechaEmisionReceta(rec.fecha_emision.slice(0, 10));
+                  }
+                }}
+              >
+                <option value="">Venta libre / sin receta seleccionada</option>
+                {recetas.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.paciente_nombre} · {r.descripcion} ({r.estado})
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="disp-sol">Cantidad solicitada</label>
