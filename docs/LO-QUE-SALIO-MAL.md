@@ -111,3 +111,17 @@ Este registro documenta problemas reales encontrados durante la construcción de
 - **Causa raíz:** En React los Hooks (`useApiFetch`, `useState`, `useCallback`, `useEffect`) solo pueden invocarse en el nivel superior de un componente funcional, y `useApiFetch()` es un hook que retorna `{ apiFetch }` (la función genérica que realiza el `fetch`). Además, mutar variables `let` fuera del componente no dispara re-renders.
 - **Solución aplicada:** Se movió todo el estado a `useState` dentro de `AdminMetricasPage`, se desestructuró `const { apiFetch } = useApiFetch()` y se disparó la carga inicial desde `useEffect`, logrando compilación limpia y visualización de las 7 tarjetas KPI sobre los 600,000 registros (commit `59491f3`).
 - **Lección aprendida / Prevención:** Mantener todos los Hooks en el nivel superior del componente y usar `useState`/`useEffect` para cualquier dato asíncrono que deba reflejarse en la UI.
+
+---
+
+## Incidente 10 · Error `400 personal_id obligatorio` en `/ausencias` y campos UUID crudos en formularios
+
+- **Componente afectado:** `django/clinica/servicio/auth_service.py`, `django/clinica/vista/ausencias_views.py` y las 6 vistas operativas de `frontend/src/pages/`
+- **Síntoma:**
+  1. Al probar `POST /api/ausencias` desde la UI con un usuario real autenticado vía Auth0, el backend devolvía `400 · El campo 'personal_id' es obligatorio.` porque el formulario no tenía (ni debía tener) un campo para escribir el propio ID.
+  2. Los formularios de Citas, Órdenes, Farmacia, Laboratorio, Enfermería y aprobación de Ausencias pedían UUIDs crudos (`ID Paciente`, `ID Médico`, `ID Consulta origen`, `ID Orden`), dificultando la usabilidad real.
+- **Causa raíz:** `sincronizar_usuario_auth0` creaba automáticamente el perfil en `clinica.pacientes` para el rol `PACIENTE`, pero no aseguraba el perfil equivalente en `clinica.personal` para roles de staff (`MEDICO`, `ENFERMERIA`, `LABORATORIO`, `FARMACIA`, `ADMIN`). Además, faltaban endpoints livianos de catálogos para poblar selectores legibles.
+- **Solución aplicada:**
+  1. Se agregó `usuario_repo.asegurar_perfil_personal(usuario)` en `auth_service.py` y como respaldo en `ausencias_views.py` y `citas_views.py` (commit `7c2e923`).
+  2. Se expusieron `GET /api/catalogos/pacientes` y `GET /api/catalogos/personal` y se reemplazaron todos los campos UUID crudos por `<select>` legibles con nombre, CI, especialidad y descripción en las 6 pantallas operativas.
+- **Lección aprendida / Prevención:** Nunca exigir al usuario final escribir UUIDs internos en formularios y garantizar la creación idempotente tanto de `Paciente` como de `Personal` al sincronizar identidades desde Auth0.
