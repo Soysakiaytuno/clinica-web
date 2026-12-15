@@ -5,9 +5,14 @@ import { AccessDeniedPage } from "./pages/AccessDeniedPage";
 import { AdminAuditoriaPage } from "./pages/admin/AdminAuditoriaPage";
 import { AdminMetricasPage } from "./pages/admin/AdminMetricasPage";
 import { AdminUsuariosPage } from "./pages/admin/AdminUsuariosPage";
+import { AusenciasPage } from "./pages/AusenciasPage";
+import { CitasPage } from "./pages/CitasPage";
+import { EnfermeriaPage } from "./pages/EnfermeriaPage";
+import { FarmaciaPage } from "./pages/FarmaciaPage";
 import { HomeRedirect } from "./pages/HomeRedirect";
+import { LaboratorioPage } from "./pages/LaboratorioPage";
 import { LoginPage } from "./pages/LoginPage";
-import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
+import { OrdenesPage } from "./pages/OrdenesPage";
 import { PacientePage } from "./pages/PacientePage";
 
 export function App() {
@@ -25,11 +30,7 @@ export function App() {
             path="/citas"
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "MEDICO", "ENFERMERIA"]}>
-                <ModulePlaceholderPage
-                  titulo="Consultas y Citas Médicas"
-                  descripcion="Gestión de consultas, reconsultas (RN-02), integridad por autoría (RN-04), anulación con auditoría (RN-05) y reprogramación (RN-06)."
-                  endpointBase="GET/POST /api/citas · POST /api/reconsultas"
-                />
+                <CitasPage />
               </ProtectedRoute>
             }
           />
@@ -39,11 +40,7 @@ export function App() {
               <ProtectedRoute
                 allowedRoles={["ADMIN", "MEDICO", "FARMACIA", "LABORATORIO", "ENFERMERIA"]}
               >
-                <ModulePlaceholderPage
-                  titulo="Recetas y Órdenes Clínicas"
-                  descripcion="Emisión y consulta de recetas controladas (RN-01) y órdenes firmadas de laboratorio y enfermería (RN-09)."
-                  endpointBase="GET/POST /api/ordenes"
-                />
+                <OrdenesPage />
               </ProtectedRoute>
             }
           />
@@ -53,11 +50,7 @@ export function App() {
               <ProtectedRoute
                 allowedRoles={["ADMIN", "MEDICO", "ENFERMERIA", "LABORATORIO", "FARMACIA"]}
               >
-                <ModulePlaceholderPage
-                  titulo="Ausencias y Suplencias"
-                  descripcion="Solicitudes de ausencia con anticipación de 7 a 14 días y asignación de suplente (RN-08)."
-                  endpointBase="GET/POST /api/ausencias · PATCH /api/ausencias/:id/resolver"
-                />
+                <AusenciasPage />
               </ProtectedRoute>
             }
           />
@@ -65,11 +58,7 @@ export function App() {
             path="/farmacia"
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "FARMACIA"]}>
-                <ModulePlaceholderPage
-                  titulo="Farmacia, Lotes y Dispensaciones"
-                  descripcion="Control trimestral de vencimientos (RN-07), vigencia controlada (RN-01), ajuste parametrizado (RN-11) y entrega parcial (RN-12)."
-                  endpointBase="GET/POST /api/farmacia/lotes · /api/farmacia/dispensaciones"
-                />
+                <FarmaciaPage />
               </ProtectedRoute>
             }
           />
@@ -77,11 +66,7 @@ export function App() {
             path="/laboratorio"
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "LABORATORIO", "MEDICO"]}>
-                <ModulePlaceholderPage
-                  titulo="Laboratorio Clínico"
-                  descripcion="Recepción de muestras con ventana matutina 12:00 / emergencia (RN-03) y doble confirmación en pruebas sensibles (RN-10)."
-                  endpointBase="GET/POST/PATCH /api/laboratorio/muestras"
-                />
+                <LaboratorioPage />
               </ProtectedRoute>
             }
           />
@@ -89,11 +74,7 @@ export function App() {
             path="/enfermeria"
             element={
               <ProtectedRoute allowedRoles={["ADMIN", "ENFERMERIA", "MEDICO"]}>
-                <ModulePlaceholderPage
-                  titulo="Enfermería y Triaje"
-                  descripcion="Registro de signos vitales por prioridad, procedimientos con orden firmada (RN-09) y anulación sin borrado físico (RN-05)."
-                  endpointBase="GET/POST /api/enfermeria/procedimientos"
-                />
+                <EnfermeriaPage />
               </ProtectedRoute>
             }
           />
