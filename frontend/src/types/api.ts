@@ -133,3 +133,55 @@ export interface MuestraLabItem {
   confirmado_por_medico_id: string | null;
   recibida_en: string;
 }
+
+export interface AusenciaItem {
+  id: string;
+  personal_id: string;
+  personal_nombre: string;
+  suplente_id: string | null;
+  suplente_nombre: string | null;
+  fecha_inicio: string;
+  fecha_fin: string;
+  motivo: string;
+  estado: string;
+  solicitado_en: string;
+}
+
+export interface LoteFarmaciaItem {
+  id: string;
+  codigo_lote: string;
+  medicamento_nombre: string;
+  es_controlado: boolean;
+  es_venta_libre: boolean;
+  stock_actual: number;
+  precio_unitario: string;
+  fecha_vencimiento: string;
+  estado: string;
+}
+
+export interface DispensacionItem {
+  id: string;
+  orden_id: string | null;
+  paciente_id: string | null;
+  lote_id: string;
+  cantidad: number;
+  precio_base: string;
+  porcentaje_ajuste: string;
+  precio_final: string;
+  estado: string;
+  observaciones: string;
+  dispensado_en: string;
+}
+
+export interface ProcedimientoEnfermeriaItem {
+  id: string;
+  orden_id: string | null;
+  paciente_id: string;
+  enfermero_id: string | null;
+  tipo_procedimiento: string;
+  prioridad_triaje: string | null;
+  signos_vitales_json: Record<string, unknown> | null;
+  observaciones: string;
+  estado: string;
+  realizado_en: string;
+}
