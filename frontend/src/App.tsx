@@ -2,9 +2,13 @@ import { Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { Layout } from "./components/Layout";
 import { AccessDeniedPage } from "./pages/AccessDeniedPage";
+import { AdminAuditoriaPage } from "./pages/admin/AdminAuditoriaPage";
+import { AdminMetricasPage } from "./pages/admin/AdminMetricasPage";
+import { AdminUsuariosPage } from "./pages/admin/AdminUsuariosPage";
 import { HomeRedirect } from "./pages/HomeRedirect";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
+import { PacientePage } from "./pages/PacientePage";
 
 export function App() {
   return (
@@ -97,11 +101,7 @@ export function App() {
             path="/paciente"
             element={
               <ProtectedRoute allowedRoles={["PACIENTE"]}>
-                <ModulePlaceholderPage
-                  titulo="Portal del Paciente"
-                  descripcion="Resumen personal de citas, recetas vigentes y resultados de laboratorio validados (RN-10)."
-                  endpointBase="GET /api/paciente/resumen · GET /api/laboratorio/muestras"
-                />
+                <PacientePage />
               </ProtectedRoute>
             }
           />
@@ -111,11 +111,7 @@ export function App() {
             path="/admin/usuarios"
             element={
               <ProtectedRoute allowedRoles={["ADMIN"]}>
-                <ModulePlaceholderPage
-                  titulo="Panel Admin · Usuarios y Roles"
-                  descripcion="Gestión de cuentas sincronizadas con Auth0, asignación de roles y activación/desactivación."
-                  endpointBase="GET/PATCH /api/admin/usuarios"
-                />
+                <AdminUsuariosPage />
               </ProtectedRoute>
             }
           />
@@ -123,11 +119,7 @@ export function App() {
             path="/admin/metricas"
             element={
               <ProtectedRoute allowedRoles={["ADMIN"]}>
-                <ModulePlaceholderPage
-                  titulo="Panel Admin · Métricas Operativas"
-                  descripcion="Indicadores agregados sobre consultas, órdenes, ausencias pendientes y volumen transaccional."
-                  endpointBase="GET /api/admin/metricas"
-                />
+                <AdminMetricasPage />
               </ProtectedRoute>
             }
           />
@@ -135,11 +127,7 @@ export function App() {
             path="/admin/auditoria"
             element={
               <ProtectedRoute allowedRoles={["ADMIN"]}>
-                <ModulePlaceholderPage
-                  titulo="Panel Admin · Bitácora de Auditoría"
-                  descripcion="Consulta filtrable y paginada de eventos inmutables en clinica.auditoria_eventos (RN-05)."
-                  endpointBase="GET /api/admin/auditoria"
-                />
+                <AdminAuditoriaPage />
               </ProtectedRoute>
             }
           />
