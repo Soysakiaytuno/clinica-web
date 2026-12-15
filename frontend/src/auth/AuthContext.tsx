@@ -37,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
   const [rol, setRol] = useState<Rol | null>(null);
   const [cargandoPerfil, setCargandoPerfil] = useState(false);
+  const [sincronizado, setSincronizado] = useState(false);
   const [errorPerfil, setErrorPerfil] = useState<string | null>(null);
 
   const sincronizarPerfil = useCallback(async () => {
@@ -44,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPerfil(null);
       setRol(null);
       setErrorPerfil(null);
+      setSincronizado(false);
       return;
     }
 
@@ -71,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setErrorPerfil(mensaje);
     } finally {
       setCargandoPerfil(false);
+      setSincronizado(true);
     }
   }, [apiFetch, isAuthenticated, user]);
 
@@ -85,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPerfil(null);
     setRol(null);
     setErrorPerfil(null);
+    setSincronizado(false);
     limpiarTodaLaCache();
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -95,12 +99,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [logout]);
 
+  const estaCargando = isAuthenticated && (!sincronizado || cargandoPerfil);
+
   return (
     <AuthContext.Provider
       value={{
         perfil,
         rol,
-        cargandoPerfil,
+        cargandoPerfil: estaCargando,
         errorPerfil,
         recargarPerfil: sincronizarPerfil,
         cerrarSesion,
