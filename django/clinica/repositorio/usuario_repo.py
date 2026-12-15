@@ -1,5 +1,5 @@
 from typing import Optional
-from clinica.modelos import Paciente, Rol, Usuario
+from clinica.modelos import Paciente, Personal, Rol, Usuario
 
 
 def obtener_rol_por_nombre(nombre: str) -> Optional[Rol]:
@@ -48,3 +48,25 @@ def asegurar_perfil_paciente(usuario: Usuario) -> Paciente:
         },
     )
     return paciente
+
+
+AREAS_POR_ROL = {
+    "MEDICO": ("Consulta Externa", "Medicina General"),
+    "ENFERMERIA": ("Triaje y Procedimientos", "Enfermería Clínica"),
+    "LABORATORIO": ("Laboratorio Clínico", "Bioquímica Clínica"),
+    "FARMACIA": ("Farmacia Central", "Química Farmacéutica"),
+    "ADMIN": ("Administración", "Gestión Clínica"),
+}
+
+
+def asegurar_perfil_personal(usuario: Usuario) -> Personal:
+    """Garantiza de forma idempotente que un usuario de staff tenga perfil en clinica.personal."""
+    area, especialidad = AREAS_POR_ROL.get(usuario.rol.nombre, ("Clínica", ""))
+    personal, _ = Personal.objects.get_or_create(
+        usuario=usuario,
+        defaults={
+            "area": area,
+            "especialidad": especialidad,
+        },
+    )
+    return personal

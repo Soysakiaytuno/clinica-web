@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from clinica.auth.auth0_jwt import requires_role
+from clinica.repositorio import usuario_repo
 from clinica.repositorio.clinica_repo import AdminRepo, AuditoriaRepo, AusenciaRepo
 from clinica.repositorio.paginacion import leer_parametros_paginacion
 from clinica.servicio import ausencias_service
@@ -52,9 +53,9 @@ def ausencias_coleccion(request):
     datos = request.data or {}
     usuario = obtener_usuario_actual(request)
     personal = admin_repo.obtener_perfil_personal_por_usuario(usuario.id)
-    personal_id = datos.get("personal_id") or (str(personal.id) if personal else None)
-    if not personal_id:
-        raise ValueError("El campo 'personal_id' es obligatorio.")
+    if personal is None:
+        personal = usuario_repo.asegurar_perfil_personal(usuario)
+    personal_id = datos.get("personal_id") or str(personal.id)
 
     ausencia = ausencias_service.solicitar_ausencia(
         ausencia_repo=ausencia_repo,
