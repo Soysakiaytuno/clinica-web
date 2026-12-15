@@ -72,7 +72,7 @@ services:
         VITE_AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:?AUTH0_CLIENT_ID es obligatorio}
         VITE_AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:?AUTH0_AUDIENCE es obligatorio}
         VITE_DJANGO_URL: https://backend.${BASE_DOMAIN}
-        VITE_FLASK_URL: https://servicios.${BASE_DOMAIN}
+        VITE_FLASK_URL: https://${SERVICES_DOMAIN:-servicios.${BASE_DOMAIN}}
     container_name: clinica_frontend
     restart: unless-stopped
     networks:
@@ -87,7 +87,8 @@ services:
       - "443:443"
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN es obligatorio}
-      NGINX_ENVSUBST_FILTER: BASE_DOMAIN
+      SERVICES_DOMAIN: ${SERVICES_DOMAIN:-servicios.${BASE_DOMAIN}}
+      NGINX_ENVSUBST_FILTER: "BASE_DOMAIN|SERVICES_DOMAIN"
     volumes:
       - ./infra/nginx/clinica.conf:/etc/nginx/templates/default.conf.template:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
