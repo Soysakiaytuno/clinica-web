@@ -125,3 +125,39 @@ Este registro documenta problemas reales encontrados durante la construcción de
   1. Se agregó `usuario_repo.asegurar_perfil_personal(usuario)` en `auth_service.py` y como respaldo en `ausencias_views.py` y `citas_views.py` (commit `7c2e923`).
   2. Se expusieron `GET /api/catalogos/pacientes` y `GET /api/catalogos/personal` y se reemplazaron todos los campos UUID crudos por `<select>` legibles con nombre, CI, especialidad y descripción en las 6 pantallas operativas.
 - **Lección aprendida / Prevención:** Nunca exigir al usuario final escribir UUIDs internos en formularios y garantizar la creación idempotente tanto de `Paciente` como de `Personal` al sincronizar identidades desde Auth0.
+
+---
+
+## Incidente 11 · URLs sin `https://` en Auth0, rate limit de Let's Encrypt en `strangled.net` y `Retry-After: 86400` en ZeroSSL
+
+- **Componente afectado:** Auth0 Dashboard, Certbot y DNS de producción (`strangled.net`)
+- **Síntoma:**
+  1. Auth0 rechazó los dominios de producción con `One or more callback/logout/web origins URLs are invalid`.
+  2. Al emitir certificados con Let's Encrypt para `clinica-web.strangled.net`, falló con `too many certificates (50) already issued for "strangled.net" in the last 168h`.
+  3. Al probar ZeroSSL como alternativa, Certbot quedó colgado indefinidamente (`Retry-After: 86400` en el log) y dejó el puerto `80` bloqueado (`address already in use`) al intentar levantar NGINX.
+- **Causa raíz:**
+  1. En Auth0 faltaba el prefijo `https://` en las URLs de producción.
+  2. `strangled.net` no está en la *Public Suffix List (PSL)*, por lo que Let's Encrypt comparte el cupo de 50 certificados/semana entre todos los usuarios de ese dominio en internet.
+  3. Uno de los 4 subdominios (`servicios.*`) no resolvía en DNS, causando que ZeroSSL respondiera `Retry-After: 86400` (24 horas).
+- **Solución aplicada:** Se agregaron las URLs con `https://` en Auth0, se detuvo el proceso colgado de Certbot (`sudo pkill -f certbot`) y se cambió a un dominio con resolución inmediata y cupo limpio.
+- **Lección aprendida / Prevención:** Verificar siempre los 4 registros con `dig +short ... @8.8.8.8` antes de lanzar `certbot` y preferir dominios incluidos en la PSL (`duckdns.org` o dominio propio).
+
+---
+
+## Incidente 12 · Propagación bloqueada en el 4to subdominio de FreeDNS (`servicios.clinica-web.mooo.com`)
+
+- **Componente afectado:** FreeDNS (`mooo.com`), `infra/nginx/clinica.conf` y `docker-compose.prod.yml`
+- **Síntoma:** Aunque `clinica-web.mooo.com`, `admin.clinica-web.mooo.com` y `backend.clinica-web.mooo.com` resolvían correctamente a `3.80.99.80`, el 4to registro (`servicios.clinica-web.mooo.com`) devolvía `NXDOMAIN` incluso en `ns1.afraid.org`.
+- **Causa raíz:** Retraso/límite de zona gratuita (5 subdominios) en FreeDNS.
+- **Solución aplicada:** Se creó `servicios-clinica-web.duckdns.org` en DuckDNS (resolución inmediata) y se agregó soporte opcional a la variable `SERVICES_DOMAIN` en `infra/nginx/clinica.conf` (`NGINX_ENVSUBST_FILTER: "BASE_DOMAIN|SERVICES_DOMAIN"`) y en `docker-compose.prod.yml` (commit `fbafda1`).
+- **Lección aprendida / Prevención:** Parametrizar los hostnames en NGINX y Compose con variables de entorno permite cambiar de proveedor DNS en segundos sin modificar código.
+
+---
+
+## Incidente 13 · Congelamiento de `tsc -b && vite build` (550 s) por falta de RAM en EC2 `t2.micro`
+
+- **Componente afectado:** Build multi-stage de `frontend/Dockerfile` en instancia AWS Academy (`1 GB RAM`, `0 MB Swap`)
+- **Síntoma:** Al reconstruir `frontend` con `docker compose -f docker-compose.prod.yml up -d --build` mientras `postgres`, `django` (3 workers Gunicorn) y `flask` (3 workers Gunicorn) ya estaban activos, el paso `RUN npm run build` se quedó congelado por más de 9 minutos (`550.2s`).
+- **Causa raíz:** Agotamiento de memoria RAM en la instancia de 1 GB sin archivo Swap al ejecutar TypeScript + Vite en paralelo a 6 procesos Gunicorn y PostgreSQL.
+- **Solución aplicada:** Se creó un archivo Swap de 2 GB (`/swapfile`), se detuvieron temporalmente `django` y `flask` durante los ~20 s del build de `frontend` y luego se levantó el stack completo, completando el despliegue sin errores.
+- **Lección aprendida / Prevención:** Incluir la creación de 2 GB de Swap como **Paso 1 obligatorio** en `docs/DESPLIEGUE-AWS.md` antes de ejecutar cualquier build Docker en instancias de 1 GB RAM.
